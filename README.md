@@ -39,8 +39,8 @@ reopened at start. Standalone mode has been tried on the device and works.
 |---|---|---|
 | `0`, Home | All | Whole song, all tracks |
 | `1` | Front | Tracker view |
-| `2` | Turn | Turn the view to the right |
-| `3` | Side | Look square at the walls |
+| `2` | Turn | Turn the view a little, seen from above |
+| `3` | Side | Look from well round the side, level with the walls; folded tracks leave |
 | `E` | | Unfold the FX, instruments and tables of every track (again: fold them) |
 | | UNFOLD `FX`, `INS` | Top bar: unfold one part of every track (again: fold it) |
 | | `FX`, `INS` | In a track header: unfold its step details, its instrument and table panels (until pressed again) |

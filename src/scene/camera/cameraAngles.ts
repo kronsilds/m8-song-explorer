@@ -15,15 +15,22 @@ export interface CameraAngles {
 
 const degrees                 = MathUtils.degToRad
 
-/** Yaw and pitch of each preset, in degrees. Side looks square at an open wall: a few degrees past its turn from the front (`wallDegrees`). */
+/** How far past square to an open wall Side goes. Further, the next unfolded track hides too much of it. */
+const SIDE_PAST_WALL          = 18
+
+/**
+ * Yaw and pitch of each preset, in degrees. The two turned ones are meant to look clearly
+ * different: Turn is a slight turn seen from above, Side a level look from well round the side,
+ * past square to an open wall (`wallDegrees` is its turn from the front).
+ */
 const presetDegrees           = (preset: TurnPreset, wallDegrees: number): [yaw: number, pitch: number] => {
   switch (preset) {
     case 'front':
       return [0, 0]
     case 'angle':
-      return [30, 5]
+      return [26, 18]
     case 'side':
-      return [wallDegrees + 4, 3]
+      return [wallDegrees + SIDE_PAST_WALL, 0]
   }
 }
 

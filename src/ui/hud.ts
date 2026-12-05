@@ -209,8 +209,8 @@ export class Hud {
     group(
       ['overview', 'All', 'Whole song, all tracks (0)'],
       ['front', 'Front', 'Tracker view (1)'],
-      ['angle', 'Turn', 'Turn the view to the right (2)'],
-      ['side', 'Side', 'Look square at the walls (3)'],
+      ['angle', 'Turn', 'Turn the view a little, seen from above (2)'],
+      ['side', 'Side', 'Look from well round the side, level with the walls (3)'],
     )
     tools.append(this.buildFoldGroup())
     group(['help', '?', 'Keys and mouse · double click: save the debug log'])
