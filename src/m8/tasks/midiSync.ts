@@ -123,7 +123,7 @@ export function planChannel(sync: MidiSync, explorerChannel: number): ChannelPla
  * under it can still be the old one (CTRL SURFACE reads NONE, on the way to CC MAP CHAN). When
  * it never does, the cursor and the screen go to the log. Returns the last state read.
  */
-async function waitForCursor(port: M8Port, driver: M8Driver, accept: (state: M8State) => boolean, what: string, log?: (message: string) => void): Promise<M8State> {
+export async function waitForCursor(port: M8Port, driver: M8Driver, accept: (state: M8State) => boolean, what: string, log?: (message: string) => void): Promise<M8State> {
   let state = await port.getState()
   for (let attempt = 1; attempt < CURSOR_TEXT_TRIES && !accept(state); attempt += 1) {
     await driver.sleep(CURSOR_TEXT_WAIT_MS)
