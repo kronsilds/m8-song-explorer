@@ -120,6 +120,7 @@ export class ExplorerApp {
       playheads  : () => this.playback.tracker.playheads(performance.now()),
       bpm        : () => (this.playback.tracker.playing ? this.playback.tracker.bpm : (this.song.model.tempo ?? this.playback.tracker.bpm)),
       wallDegrees: () => preferences.wallDegrees.get(),
+      colours    : () => preferences.showColours.get(),
       canStart   : () => !session.task
     })
     const idleMinutes = preferences.idleMinutes.get()
@@ -168,6 +169,7 @@ export class ExplorerApp {
       allpanels  : () => world.toggleAllFolds('panels'),
       dramatic   : () => toggles.toggleDramatic(),
       screensaver: () => this.screensaver.start(true),
+      showcolours: () => toggles.toggleShowColours(),
       played     : () => toggles.togglePlayedNotes(),
       trim       : () => toggles.toggleTrimTables(),
       export     : () => downloadSong(this.song.model),

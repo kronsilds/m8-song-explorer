@@ -53,6 +53,8 @@ export const preferences = {
   dramatic   : flag('dramatic', false),
   /** How far the wall is turned from the front (the step details and panels of an unfolded track). */
   wallDegrees,
+  /** The screensaver's background drifts through colours and flashes on the accents. */
+  showColours: flag('show-colours', true),
   /** Transposed phrases show the notes they play. */
   playedNotes: flag('played-notes', true),
   /** Tables show only their rows with content; an empty one only its title. */

@@ -2,7 +2,8 @@
 // its first angles to its last by a share of its length, which the screensaver measures in
 // beats, so the moves end on the bar line where the next cut comes. The camera is put on its goal
 // every frame (no easing lag), so what the clock says is what the screen shows. A turn goes
-// around the track the way a turn by hand does, so the track stays in its place on screen.
+// around the track the way a turn by hand does, so the track stays in its place on screen. The
+// accents of the song's pulse kick the view in a little and lean it (`pump`).
 
 import { MathUtils, type Vector3 } from 'three'
 import type { Angles, Shot } from '../../model/director/shots'
@@ -11,7 +12,10 @@ import type { HandCamera } from './handCamera'
 import type { Navigator } from './navigator'
 import type { CameraRig } from './rig'
 
-const radians = MathUtils.degToRad
+const radians   = MathUtils.degToRad
+/** What a full kick does: the share of the distance it pushes in, and the degrees it leans. */
+const PUMP_ZOOM = 0.05
+const PUMP_ROLL = 0.8
 
 const lerp    = (from: number, to: number, share: number): number => from + (to - from) * share
 
@@ -68,18 +72,19 @@ export class ShotPlayer {
     if (!navigator.aimAtPlayhead()) navigator.showRow(shot.tracks[0], shot.row, shot.drift * progress)
   }
 
-  /** `progress` (0 to 1) of the shot has gone by. */
-  frame(progress: number): void {
+  /** `progress` (0 to 1) of the shot has gone by; `pump` (0 to 1) is how hard the last accent kicked. */
+  frame(progress: number, pump = 0): void {
     const { shot, rig, navigator } = this
     if (!shot) return
     const share   = smoothstep(0, 1, progress)
     const goal    = rig.goal
-    goal.distance = this.distance * lerp(1, shot.zoom, share)
+    // An accent pushes the view in for a moment and leans it a little.
+    goal.distance = this.distance * lerp(1, shot.zoom, share) * (1 - PUMP_ZOOM * pump)
     if (shot.kind !== 'overview') {
       const way  : [Angles, Angles] = [shot.from, shot.to]
       goal.yaw   = radians(lerp(way[0].yaw, way[1].yaw, share))
       goal.pitch = radians(lerp(way[0].pitch, way[1].pitch, share))
-      goal.roll  = radians(lerp(way[0].roll, way[1].roll, share))
+      goal.roll  = radians(lerp(way[0].roll, way[1].roll, share) + (way[0].roll < 0 ? -PUMP_ROLL : PUMP_ROLL) * pump)
       if (this.route) {
         // The view is over the track the travel has reached.
         navigator.holdTrack(shot.tracks[Math.round(share * (shot.tracks.length - 1))])

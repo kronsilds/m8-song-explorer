@@ -1,5 +1,5 @@
 // The view options the HUD toggles and the browser remembers: dramatic angles, the notes played
-// or written, trimmed tables, and how far the walls are turned.
+// or written, trimmed tables, the screensaver's colours, and how far the walls are turned.
 
 import type { World } from '../scene/world'
 import type { Hud } from '../ui/hud'
@@ -23,6 +23,7 @@ export class ViewToggles {
     const trimTables = preferences.trimTables.get()
     world.setTrimTables(trimTables)
     hud.setActive('trim', trimTables)
+    hud.setActive('showcolours', preferences.showColours.get())
     const wallDegrees = preferences.wallDegrees.get()
     world.setWallDegrees(wallDegrees)
     hud.setWallDegrees(wallDegrees)
@@ -35,6 +36,13 @@ export class ViewToggles {
     this.world.setDramatic(dramatic)
     this.hud.setActive('dramatic', dramatic)
     return dramatic
+  }
+
+  toggleShowColours(): boolean {
+    const showColours = !preferences.showColours.get()
+    preferences.showColours.set(showColours)
+    this.hud.setActive('showcolours', showColours)
+    return showColours
   }
 
   togglePlayedNotes(): boolean {

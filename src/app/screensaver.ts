@@ -1,8 +1,9 @@
 // The screensaver: full screen, no menus, and the camera picks tracks, cuts and moves by itself
 // in time with the music, whether the song plays or not. It counts beats from the tempo (the M8's
 // clock while it plays, the song's own when stopped) and, while the song plays, keeps that count
-// on the music's bar, so every cut lands on a bar line. The director plans the shots (model/director),
-// the 3D view plays them. It moves the camera and the walls only: it presses no key on the M8.
+// on the music's bar, so every cut lands on a bar line. The director plans the shots (model/director)
+// and reads the pulse from the notes (the view kicks on its accents and the background takes a drifting
+// hue); the 3D view plays them. It moves the camera and the walls only: it presses no key on the M8.
 // Any key, click, wheel or a real move of the mouse ends it, and that input does nothing else.
 
 import { debugLog } from '../model/debugLog'
@@ -22,6 +23,8 @@ export interface ScreensaverSources {
   bpm(): number
   /** How far the walls are turned from the front, in degrees. */
   wallDegrees(): number
+  /** Whether the background takes the show's colours. */
+  colours(): boolean
   /** False while something else needs the screen (a task on the M8): the screensaver does not start by itself. */
   canStart(): boolean
 }
@@ -194,9 +197,11 @@ export class Screensaver {
         bpm    : Math.round(bpm * 10) / 10,
         beat   : Math.round(frame.beat * 100) / 100,
         start  : Math.round(frame.start * 100) / 100,
-        end    : frame.end
+        end    : frame.end,
+        pulse  : `${frame.pulse.period}/${frame.pulse.offset}`,
+        fit    : Math.round(frame.pulse.strength * 100) / 100
       })
     }
-    world.frameShot(frame.progress)
+    world.frameShot(frame.progress, frame.pump, sources.colours() ? frame.hue : null)
   }
 }

@@ -70,12 +70,12 @@ const MIN_CONTRAST       = 2.2
 const MIN_EMPTY_CONTRAST = 1.5
 const MIN_VALUE_CONTRAST = 4
 
-function parseHex(hex: string): [number, number, number] {
+export function parseHex(hex: string): [number, number, number] {
   const match = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
   return match ? [Number.parseInt(match[1], 16), Number.parseInt(match[2], 16), Number.parseInt(match[3], 16)] : [0, 0, 0]
 }
 
-const toHex = (rgb: number[]): string =>
+export const toHex = (rgb: number[]): string =>
   `#${rgb
     .map((channel) =>
       Math.round(Math.max(0, Math.min(255, channel)))

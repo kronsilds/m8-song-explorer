@@ -65,12 +65,15 @@ Each large part is a small front that hands its work to parts with one job each:
   chain ends, HOPs, phrase loops) is `model/music/songWalk.ts`.
 - The screensaver (see the [guide](guide.md#screensaver)) is split in three. `model/director/` is
   pure and seeded: `beatClock.ts` (beats from the tempo, kept on the music's bar), `activity.ts` (how
-  busy each phrase is), `shots.ts` (`planShot`: the next shot, with the rules of its grammar),
-  `director.ts` (`Director`: frame by frame, when to cut and how far through the shot it is), all
-  under `tests/director.test.ts`, which simulates 60 fps frames to check the cuts land on bar lines.
+  busy each phrase is, and which steps it hits), `pulse.ts` (the song's pulse from those hits, and
+  the `Pump` that turns accents into kicks), `tint.ts` (the background's hue and flash), `shots.ts` (`planShot`: the next shot, with the rules of its grammar),
+  `director.ts` (`Director`: frame by frame, when to cut, how far through the shot it is, the kick
+  and the hue), all under `tests/director.test.ts` and `tests/pulse.test.ts`, which simulate 60 fps
+  frames to check the cuts land on bar lines and the kicks on the accents.
   `scene/camera/shotPlayer.ts` plays a shot on the camera (cuts to its framing, moves the angles,
   turning around the track as a turn by hand does) through `World.startShow` / `beginShot` /
-  `frameShot` / `endShow`; while a show runs `World.follow` and `World.select` leave the camera and
+  `frameShot(progress, pump, hue)` / `endShow` (the tint only touches the scene background and fog,
+  so nothing is rebuilt per frame); while a show runs `World.follow` and `World.select` leave the camera and
   the walls alone. `app/screensaver.ts` is the glue: fullscreen, wake lock, idle start, the input
   that ends it, and the `shot` events in the debug log.
 

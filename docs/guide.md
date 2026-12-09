@@ -66,10 +66,18 @@ cannot press Play by accident), and the view goes back to where it was.
   lines; the moves inside a shot end on the bar line too. While the song plays, the count is kept on
   the music's bar from the playheads, so the cuts stay with the music through tempo changes. Shots last at
   least about 3.5 seconds, whatever the tempo.
+- **Pulse**: once a bar it reads which steps the tracks hit (the whole song when stopped, the
+  phrases that play now while it plays) and the beat grid that fits them best (every 2, 4 or 8
+  steps). Each accent kicks the view: it pushes in about 5 % and leans under a degree, then settles
+  within a beat, the downbeat hardest. A song with no notes still kicks, weakly, on the beat.
+- **Colours**: the background takes a hue that drifts round the colour wheel (a full turn in about
+  two minutes at 128 BPM) and brightens on each kick. Its lightness stays near the theme's, so the
+  text keeps its contrast, and the theme's own background returns when the show ends. **Animated
+  colours** in the Options panel turns this off.
 - **Stopped song**: it looks at one of the track's busier phrases and scrolls down it as the shot goes.
   While the song plays, the playhead leads the height.
 - It moves the camera and the walls only. It presses no key on the M8, and the M8 cursor, Follow M8 and
-  Auto select do not move the camera while it runs. The debug log notes each shot (`shot`) and the
+  Auto select do not move the camera while it runs. The debug log notes each shot (`shot`, with the pulse it read: grid period/offset and how well it fits) and the
   start and end of the show (`screensaver`).
 
 ## Folding the wall

@@ -20,6 +20,7 @@ import {
   WebGLRenderer,
 } from 'three'
 import type { Shot } from '../model/director/shots'
+import { showBackground } from '../model/director/tint'
 import { hex2 } from '../model/hex'
 import type { DeviceEdit, TrackPlayhead, TrackToggle } from '../model/live'
 import type { Palette } from '../model/palette'
@@ -111,6 +112,8 @@ export class World implements PointerTarget {
   private readonly shots        : ShotPlayer
   /** A directed show runs (see startShow): the camera is the director's. */
   private show                  : { pose: RigPose; followPlayback: boolean } | null = null
+  /** The show tints the background (frameShot) instead of the palette's own. */
+  private tinted                = false
   private readonly root         = new Group()
   private readonly spine        = new Group()
   private readonly picker       : ScenePicker
@@ -251,6 +254,7 @@ export class World implements PointerTarget {
   }
 
   private applyPalette(): void {
+    this.tinted                   = false
     const background              = new Color(this.palette.background)
     this.scene.background         = background
     ;(this.scene.fog as Fog).color = background
@@ -523,10 +527,22 @@ export class World implements PointerTarget {
     this.invalidate()
   }
 
-  /** The shot under way has gone by `progress` (0 to 1) of its length. */
-  frameShot(progress: number): void {
+  /**
+   * The shot under way has gone by `progress` (0 to 1) of its length. `pump` (0 to 1) is how hard the
+   * last accent kicked: the view pushes in and leans a little. With a `hue`, the background takes it
+   * (tinted from the theme's background, lighter by the kick), else it stays the theme's.
+   */
+  frameShot(progress: number, pump = 0, hue: number | null = null): void {
     if (!this.show) return
-    this.shots.frame(progress)
+    this.shots.frame(progress, pump)
+    if (hue != null) {
+      const color = showBackground(this.palette.background, hue, pump)
+      ;(this.scene.background as Color).set(color)
+      ;(this.scene.fog as Fog).color.set(color)
+      this.tinted = true
+    } else if (this.tinted) {
+      this.applyPalette()
+    }
     this.invalidate()
   }
 
@@ -535,6 +551,7 @@ export class World implements PointerTarget {
     const { show } = this
     if (!show) return
     this.show = null
+    if (this.tinted) this.applyPalette()
     this.shots.end()
     this.navigator.closeOpened()
     this.navigator.followPlayback = show.followPlayback

@@ -27,6 +27,7 @@ export type Action =
   | 'allpanels'
   | 'dramatic'
   | 'screensaver'
+  | 'showcolours'
   | 'played'
   | 'trim'
   | 'export'
@@ -255,6 +256,7 @@ export class Hud {
         'Screensaver',
         'Full screen, no menus: the camera picks tracks, cuts and moves in time with the tempo, whether the song plays or not (S). Any key, click or mouse move ends it',
       ],
+      ['showcolours', 'Animated colours', 'While the screensaver runs, the background drifts through colours and flashes on the accents of the song'],
       this.buildIdlePicker(),
       ['played', 'Played notes', 'Notes show what they play instead of what is written: moved by a transpose in the transpose colour, moved only by the scale in the scale colour (T)'],
       ['trim', 'Trim tables', 'Tables show their rows down to the last one with something in it; an empty table shows only its title'],
