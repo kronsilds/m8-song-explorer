@@ -6,7 +6,8 @@
 // accents of the song's pulse kick the view in a little and lean it (`pump`).
 
 import { MathUtils, type Vector3 } from 'three'
-import type { Angles, Shot } from '../../model/director/shots'
+import { poseAt } from '../../model/director/moves'
+import type { Shot } from '../../model/director/shots'
 import { smoothstep } from '../shapes'
 import type { HandCamera } from './handCamera'
 import type { Navigator } from './navigator'
@@ -23,6 +24,13 @@ export class ShotPlayer {
   private shot     : Shot | null = null
   /** The distance that framed the subject when the shot began. */
   private distance = 1
+  /** A whole-song shot: where its view starts (the target). */
+  private start    : Vector3 | null = null
+  /** What a pan (sideways) and a sink (down) are shares of: the song's width, the view's half height at the framing. */
+  private span     = {
+    width     : 1,
+    halfHeight: 1
+  }
   /** A travel's first and last place (the target). */
   private route    : { from: Vector3; to: Vector3 } | null = null
 
@@ -37,11 +45,14 @@ export class ShotPlayer {
     const { navigator, rig } = this
     this.shot                = shot
     this.route               = null
+    this.start               = null
     if (shot.kind === 'overview') {
       navigator.closeOpened()
       navigator.view('overview')
       this.distance = rig.goal.distance
-      rig.jump()
+      this.start    = rig.goal.target.clone()
+      this.span     = navigator.overviewSpan()
+      this.frame(0)
       return
     }
     if (shot.open) navigator.openTracks(shot.tracks)
@@ -54,6 +65,7 @@ export class ShotPlayer {
     navigator.frameTrack(subject, radians(from.yaw), radians(from.pitch), radians(from.roll))
     this.scroll(0)
     this.distance = rig.goal.distance
+    this.span     = navigator.overviewSpan()
     if (shot.kind === 'travel') {
       this.route = {
         from: navigator.trackPivot(subject),
@@ -74,19 +86,23 @@ export class ShotPlayer {
 
   /** `progress` (0 to 1) of the shot has gone by; `pump` (0 to 1) is how hard the last accent kicked. */
   frame(progress: number, pump = 0): void {
-    const { shot, rig, navigator } = this
+    const { shot, rig, navigator, span } = this
     if (!shot) return
-    const share   = smoothstep(0, 1, progress)
+    const pose    = poseAt(shot, progress)
     const goal    = rig.goal
     // An accent pushes the view in for a moment and leans it a little.
-    goal.distance = this.distance * lerp(1, shot.zoom, share) * (1 - PUMP_ZOOM * pump)
-    if (shot.kind !== 'overview') {
-      const way  : [Angles, Angles] = [shot.from, shot.to]
-      goal.yaw   = radians(lerp(way[0].yaw, way[1].yaw, share))
-      goal.pitch = radians(lerp(way[0].pitch, way[1].pitch, share))
-      goal.roll  = radians(lerp(way[0].roll, way[1].roll, share) + (way[0].roll < 0 ? -PUMP_ROLL : PUMP_ROLL) * pump)
+    goal.distance = this.distance * pose.zoom * (1 - PUMP_ZOOM * pump)
+    goal.yaw      = radians(pose.yaw)
+    goal.pitch    = radians(pose.pitch)
+    goal.roll     = radians(pose.roll + (shot.from.roll < 0 ? -PUMP_ROLL : PUMP_ROLL) * pump)
+    if (this.start) {
+      // The whole song: the view slides along it and glides down, whatever its angles do.
+      goal.target.x = this.start.x + pose.pan * span.width
+      goal.target.y = this.start.y - pose.sink * span.halfHeight
+    } else {
       if (this.route) {
         // The view is over the track the travel has reached.
+        const share = smoothstep(0, 1, progress)
         navigator.holdTrack(shot.tracks[Math.round(share * (shot.tracks.length - 1))])
         goal.target.x = lerp(this.route.from.x, this.route.to.x, share)
         goal.target.z = lerp(this.route.from.z, this.route.to.z, share)
@@ -95,6 +111,8 @@ export class ShotPlayer {
         this.hand.turnedByHand()
       }
       this.scroll(progress)
+      // A slight sideways drift of the view across the track.
+      if (!this.route) goal.target.x += pose.pan * span.halfHeight
     }
     rig.jump()
   }
@@ -103,6 +121,7 @@ export class ShotPlayer {
   end(): void {
     this.shot  = null
     this.route = null
+    this.start = null
     this.hand.turnEnded()
   }
 }

@@ -4,18 +4,14 @@
 
 import { SIDE_PAST_WALL } from '../viewOptions'
 import { type Activity, weightAt } from './activity'
+import { type Angles, type Axis, type Course, type Pose, planCourse } from './moves'
 import { between, pick, pickWeighted, type Rng } from './rng'
+
+export type { Angles } from './moves'
 
 export type ShotKind = 'overview' | 'front' | 'turn' | 'orbit' | 'low' | 'high' | 'close' | 'travel'
 
-/** Camera angles in degrees: yaw turns away from the front (positive: toward the walls), pitch looks down when positive, roll leans. */
-export interface Angles {
-  yaw  : number
-  pitch: number
-  roll : number
-}
-
-export interface Shot {
+export interface Shot extends Course {
   kind  : ShotKind
   /** Bars it lasts. */
   bars  : number
@@ -27,10 +23,6 @@ export interface Shot {
   face  : boolean
   /** The timeline row it looks at while the song does not play (a playing track's playhead leads otherwise). */
   row   : number
-  from  : Angles
-  to    : Angles
-  /** The distance at its end, as a multiple of the distance that frames its subject. */
-  zoom  : number
   /** Rows the view scrolls down while the song does not play. */
   drift : number
 }
@@ -171,63 +163,83 @@ function chooseRun(input: PlanInput, rng: Rng): number[] | null {
 }
 
 /** What `kind` looks like: the angles it starts and ends at, how far it pushes in, whether it opens the walls. */
-function compose(kind: ShotKind, rng: Rng, wallDegrees: number): Pick<Shot, 'from' | 'to' | 'zoom' | 'open'> {
+interface Look {
+  from    : Angles
+  to      : Angles
+  /** The distance it starts at and ends at, as multiples of the distance that frames its subject. */
+  zoomFrom: number
+  zoom    : number
+  open    : boolean
+}
+
+function compose(kind: ShotKind, rng: Rng, wallDegrees: number): Look {
   const turn = sign(rng)
   switch (kind) {
-    case 'overview':
+    case 'overview': {
+      // The whole song, orbited: it turns, tips, leans, slides along and glides down, while the view pushes in or pulls back.
+      const start    = turn > 0 ? between(rng, -12, 2) : between(rng, 12, 26)
+      const pitch    = between(rng, 2, 10)
+      const pullBack = rng() < 0.5
       return {
-        from: angles(0, 0),
-        to  : angles(0, 0),
-        zoom: between(rng, 0.7, 0.8),
-        open: false
+        from    : angles(start, pitch, turn * between(rng, 2, 5)),
+        to      : angles(start + turn * between(rng, 18, 34), between(rng, 12, 24), turn * between(rng, 0, 2)),
+        zoomFrom: pullBack ? between(rng, 0.55, 0.7) : 1,
+        zoom    : pullBack ? 1 : between(rng, 0.55, 0.75),
+        open    : false
       }
+    }
     case 'front': {
       const yaw   = turn * between(rng, 4, 14)
       const pitch = between(rng, 2, 12)
       return {
-        from: angles(yaw, pitch),
-        to  : angles(yaw + turn * between(rng, 6, 14), pitch + between(rng, -6, 6), turn * between(rng, 0, 3)),
-        zoom: between(rng, 0.62, 0.85),
-        open: rng() < 0.45
+        from    : angles(yaw, pitch),
+        to      : angles(yaw + turn * between(rng, 6, 14), pitch + between(rng, -6, 6), turn * between(rng, 0, 3)),
+        zoomFrom: 1,
+        zoom    : between(rng, 0.62, 0.85),
+        open    : rng() < 0.45
       }
     }
     case 'turn': {
       const yaw   = between(rng, 18, 26)
       const pitch = between(rng, 14, 20)
       return {
-        from: angles(yaw, pitch),
-        to  : angles(yaw + between(rng, 6, 12), pitch - between(rng, 2, 6)),
-        zoom: 0.9,
-        open: true
+        from    : angles(yaw, pitch),
+        to      : angles(yaw + between(rng, 6, 12), pitch - between(rng, 2, 6)),
+        zoomFrom: 1,
+        zoom    : 0.9,
+        open    : true
       }
     }
     case 'orbit': {
       const start = turn > 0 ? between(rng, -12, 2) : between(rng, 48, 60)
       return {
-        from: angles(start, between(rng, 2, 10)),
-        to  : angles(start + turn * between(rng, 45, 62), rng() < 0.35 ? -between(rng, 8, 18) : between(rng, 12, 24), turn * between(rng, 0, 4)),
-        zoom: between(rng, 0.68, 0.88),
-        open: true
+        from    : angles(start, between(rng, 2, 10)),
+        to      : angles(start + turn * between(rng, 45, 62), rng() < 0.35 ? -between(rng, 8, 18) : between(rng, 12, 24), turn * between(rng, 0, 4)),
+        zoomFrom: 1,
+        zoom    : between(rng, 0.68, 0.88),
+        open    : true
       }
     }
     case 'low': {
       const roll = turn * between(rng, 4, 8)
       const yaw  = between(rng, 12, 36)
       return {
-        from: angles(yaw, -between(rng, 20, 28), roll),
-        to  : angles(yaw + between(rng, 6, 16), -between(rng, 8, 16), roll * 0.4),
-        zoom: between(rng, 0.6, 0.8),
-        open: true
+        from    : angles(yaw, -between(rng, 20, 28), roll),
+        to      : angles(yaw + between(rng, 6, 16), -between(rng, 8, 16), roll * 0.4),
+        zoomFrom: 1,
+        zoom    : between(rng, 0.6, 0.8),
+        open    : true
       }
     }
     case 'high': {
       const roll = turn * between(rng, 4, 8)
       const yaw  = between(rng, -14, 10)
       return {
-        from: angles(yaw, between(rng, 22, 28), roll),
-        to  : angles(yaw + between(rng, 4, 14), between(rng, 10, 18), roll * 0.4),
-        zoom: between(rng, 0.6, 0.8),
-        open: rng() < 0.5
+        from    : angles(yaw, between(rng, 22, 28), roll),
+        to      : angles(yaw + between(rng, 4, 14), between(rng, 10, 18), roll * 0.4),
+        zoomFrom: 1,
+        zoom    : between(rng, 0.6, 0.8),
+        open    : rng() < 0.5
       }
     }
     case 'close': {
@@ -236,22 +248,57 @@ function compose(kind: ShotKind, rng: Rng, wallDegrees: number): Pick<Shot, 'fro
       const start = turn > 0 ? between(rng, 0, 14) : between(rng, 34, 52)
       const tilt  = rng() < 0.5 ? 1 : -1
       return {
-        from: angles(start, tilt * between(rng, 14, 24), roll),
-        to  : angles(start + turn * between(rng, 14, 30), tilt * between(rng, 4, 14), roll * 0.3),
-        zoom: between(rng, 0.38, 0.52),
-        open: true
+        from    : angles(start, tilt * between(rng, 14, 24), roll),
+        to      : angles(start + turn * between(rng, 14, 30), tilt * between(rng, 4, 14), roll * 0.3),
+        zoomFrom: 1,
+        zoom    : between(rng, 0.38, 0.52),
+        open    : true
       }
     }
     case 'travel': {
       const yaw = wallDegrees + SIDE_PAST_WALL + between(rng, -4, 4)
       return {
-        from: angles(yaw, between(rng, 0, 6)),
-        to  : angles(yaw + between(rng, -4, 4), between(rng, 0, 6)),
-        zoom: 1,
-        open: true
+        from    : angles(yaw, between(rng, 0, 6)),
+        to      : angles(yaw + between(rng, -4, 4), between(rng, 0, 6)),
+        zoomFrom: 1,
+        zoom    : 1,
+        open    : true
       }
     }
   }
+}
+
+/** Which of the six moves a kind of shot may make: a travel pans along its tracks on its own, only a whole-song shot sinks. */
+const MOVABLE: Record<ShotKind, readonly Axis[]> = {
+  overview: ['yaw', 'pitch', 'roll', 'zoom', 'pan', 'sink'],
+  front   : ['yaw', 'pitch', 'roll', 'zoom', 'pan'],
+  turn    : ['yaw', 'pitch', 'roll', 'zoom', 'pan'],
+  orbit   : ['yaw', 'pitch', 'roll', 'zoom', 'pan'],
+  low     : ['yaw', 'pitch', 'roll', 'zoom', 'pan'],
+  high    : ['yaw', 'pitch', 'roll', 'zoom', 'pan'],
+  close   : ['yaw', 'pitch', 'roll', 'zoom', 'pan'],
+  travel  : ['yaw', 'pitch', 'roll', 'zoom']
+}
+
+/** The chance a shot over two bars or more bends through a waypoint. */
+const BEND_CHANCE = 0.55
+
+/** What a look becomes as a course: some of its moves, any combination, the others held; a sideways slide and, whole-song, a glide down. */
+function courseOf(kind: ShotKind, look: Look, rng: Rng, bars: number): Course {
+  const whole = kind === 'overview'
+  const from  : Pose = {
+    ...look.from,
+    zoom: look.zoomFrom,
+    pan : 0,
+    sink: 0
+  }
+  const to    : Pose = {
+    ...look.to,
+    zoom: look.zoom,
+    pan : sign(rng) * (whole ? between(rng, 0.08, 0.2) : between(rng, 0.15, 0.4)),
+    sink: whole ? between(rng, 0.3, 0.8) : 0
+  }
+  return planCourse(rng, from, to, bars, MOVABLE[kind], BEND_CHANCE)
 }
 
 /** The next shot, and a note of it in `memory`. */
@@ -274,14 +321,16 @@ export function planShot(input: PlanInput, rng: Rng, memory: DirectorMemory): Sh
   memory.subjects.push(tracks[0])
   if (memory.kinds.length > REMEMBERED) memory.kinds.shift()
   if (memory.subjects.length > REMEMBERED) memory.subjects.shift()
-  const look    = compose(kind, rng, input.wallDegrees)
+  const look = compose(kind, rng, input.wallDegrees)
+  const way  = courseOf(kind, look, rng, bars)
   return {
     kind,
     bars,
     tracks,
     row,
     drift: stopped && kind !== 'travel' && kind !== 'overview' ? Math.min(room, Math.round(between(rng, 4, 12))) : 0,
-    ...look,
+    ...way,
+    open : look.open,
     face : look.open && rng() < FACE_CHANCE[kind]
   }
 }

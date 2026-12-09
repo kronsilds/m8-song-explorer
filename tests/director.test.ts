@@ -87,7 +87,7 @@ test('close-ups push in tight, lean, and go where a track is busiest', () => {
   expect(shots.length).toBeGreaterThan(40)
   const rows: number[] = []
   for (const shot of shots) {
-    expect(shot.zoom).toBeLessThan(0.55)
+    expect(shot.to.zoom).toBeLessThan(0.55)
     expect(shot.open).toBe(true)
     expect(Math.abs(shot.from.roll)).toBeGreaterThanOrEqual(5)
     expect(Math.abs(shot.from.pitch)).toBeGreaterThanOrEqual(14)
@@ -105,7 +105,7 @@ test('the angles are dramatic: leans and tips are common', () => {
   const shots   = planMany(600, 11).filter((shot) => shot.kind !== 'overview')
   const leaning = shots.filter((shot) => Math.abs(shot.from.roll) >= 4)
   expect(leaning.length / shots.length).toBeGreaterThan(0.3)
-  expect(shots.filter((shot) => shot.zoom < 0.7).length / shots.length).toBeGreaterThan(0.3)
+  expect(shots.filter((shot) => shot.to.zoom < 0.7).length / shots.length).toBeGreaterThan(0.3)
 })
 
 test('some shots turn an instrument panel over, only with the wall open and never on the whole-song or travel shots', () => {
@@ -153,8 +153,8 @@ test('planned shots follow the rules of the grammar', () => {
       expect(view.yaw).toBeLessThanOrEqual(74)
       expect(Math.abs(view.pitch)).toBeLessThanOrEqual(28)
     }
-    expect(shot.zoom).toBeGreaterThan(0.3)
-    expect(shot.zoom).toBeLessThanOrEqual(1)
+    expect(shot.to.zoom).toBeGreaterThan(0.3)
+    expect(shot.to.zoom).toBeLessThanOrEqual(1)
     expect(shot.drift).toBeGreaterThanOrEqual(0)
     expect(shot.row).toBeGreaterThanOrEqual(0)
     if (shot.kind === 'travel') {

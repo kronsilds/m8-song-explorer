@@ -140,6 +140,14 @@ export class Navigator {
     this.hooks.invalidate()
   }
 
+  /** The song's width, and the half height the view shows at its distance now: what a whole-song shot slides and glides by. */
+  overviewSpan(): { width: number; halfHeight: number } {
+    return {
+      width     : this.placement.songWidth(),
+      halfHeight: this.probe.visibleHalfHeight(this.rig.goal.distance)
+    }
+  }
+
   /** Turns the goal to a preset's angles (a new dramatic take each cut). */
   private aim(preset: TurnPreset): void {
     if (this.dramatic) this.cuts += 1

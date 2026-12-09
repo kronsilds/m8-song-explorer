@@ -9,6 +9,7 @@
 import { debugLog } from '../model/debugLog'
 import { type Activity, buildActivity } from '../model/director/activity'
 import { Director } from '../model/director/director'
+import { moving } from '../model/director/moves'
 import type { TrackPlayhead } from '../model/live'
 import type { SongContext } from '../model/songContext'
 import type { World } from '../scene/world'
@@ -196,6 +197,8 @@ export class Screensaver {
         tracks : frame.shot.tracks.map((track) => track + 1),
         open   : frame.shot.open,
         face   : frame.shot.face,
+        moves  : moving(frame.shot.to, frame.shot.from).join('+'),
+        via    : frame.shot.via ? frame.shot.viaAt * frame.shot.bars : null,
         playing: playheads.some((head) => head?.row != null),
         bpm    : Math.round(bpm * 10) / 10,
         beat   : Math.round(frame.beat * 100) / 100,

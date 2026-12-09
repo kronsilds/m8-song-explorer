@@ -64,7 +64,10 @@ cannot press Play by accident), and the view goes back to where it was.
   the track it filmed a moment ago.
 - **Time**: it counts beats from the tempo (the M8's clock while the song plays, the song's own
   tempo when stopped). A shot lasts whole bars (a bar is a phrase: 16 steps) and cuts come on bar
-  lines; the moves inside a shot end on the bar line too. While the song plays, the count is kept on
+  lines; the moves inside a shot end on the bar line too. A shot makes any combination of six moves
+  (turn, tip, lean, push in or out, slide sideways, and for the whole song glide down it) and holds
+  the rest. Each move has its own start and end, on a beat (some wait a beat or two, some finish a
+  beat early), and a shot of two bars or more may bend through a second angle on a bar line. While the song plays, the count is kept on
   the music's bar from the playheads, so the cuts stay with the music through tempo changes. Shots last at
   least about 3.5 seconds, whatever the tempo.
 - **Pulse**: once a bar it reads which steps the tracks hit (the whole song when stopped, the
