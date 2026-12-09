@@ -208,6 +208,6 @@ export class Screensaver {
         fit    : Math.round(frame.pulse.strength * 100) / 100
       })
     }
-    world.frameShot(frame.progress, frame.pump * sources.pulse(), sources.colours() ? frame.hue : null)
+    world.frameShot(frame.progress, frame.pump * sources.pulse(), sources.colours() ? frame.hue : null, frame.kick * sources.pulse())
   }
 }

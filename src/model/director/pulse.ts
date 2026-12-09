@@ -5,13 +5,17 @@
 
 import { type Activity, phraseAt } from './activity'
 
-export const STEPS_PER_BAR  = 16
-export const STEPS_PER_BEAT = 4
+export const STEPS_PER_BAR   = 16
+export const STEPS_PER_BEAT  = 4
 /** A kick has lost half its strength this many beats after it. */
-const HALF_LIFE_BEATS       = 0.3
+const HALF_LIFE_BEATS        = 0.3
+/** The camera's kick is gentler: at most one a beat, it builds up over a fraction of a beat and fades slower, so the view does not shake. */
+const CAMERA_HALF_LIFE_BEATS = 0.4
+const CAMERA_ATTACK_BEATS    = 0.1
+const CAMERA_MIN_GAP_BEATS   = 0.9
 /** Hits weaker than this (of the strongest) count for nothing. */
-const FAINT                 = 0.15
-const PERIODS               = [2, 4, 8] as const
+const FAINT                  = 0.15
+const PERIODS                = [2, 4, 8] as const
 
 /** A beat grid: a hit every `period` steps from `offset`; `strength` says how well it fits (0 to 1). */
 export interface Pulse {
@@ -84,19 +88,43 @@ export function accentsOf(profile: readonly number[], pulse: Pulse): number[] {
   })
 }
 
-/** Kicks on the accents as the beat count goes by, each dying away: `frame` says how strong the kick is now. */
+/**
+ * Kicks on the accents as the beat count goes by, each dying away: `frame` says how strong the kick
+ * is now (sharp: for light), `camera` the softer kick the view takes (at most one a beat).
+ */
 export class Pump {
   private level    = 0
+  private kick     = 0
+  private soft     = 0
+  private lastKick = Number.NEGATIVE_INFINITY
   private lastStep = Number.NaN
   private lastBeat = Number.NaN
+
+  /** The camera's kick as of the last frame. */
+  get camera(): number {
+    return this.soft
+  }
 
   frame(beat: number, accents: readonly number[]): number {
     const step = Math.floor(beat * STEPS_PER_BEAT)
     if (!Number.isNaN(this.lastBeat)) {
       const gone = beat - this.lastBeat
       // The count only goes back when the clock moves onto the music's bar: no kick for that.
-      if (gone > 0) this.level *= 0.5 ** (gone / HALF_LIFE_BEATS)
-      if (step > this.lastStep) this.level = Math.max(this.level, accents[((step % STEPS_PER_BAR) + STEPS_PER_BAR) % STEPS_PER_BAR] ?? 0)
+      if (gone > 0) {
+        this.level *= 0.5 ** (gone / HALF_LIFE_BEATS)
+        this.kick  *= 0.5 ** (gone / CAMERA_HALF_LIFE_BEATS)
+        this.soft  += (this.kick - this.soft) * (1 - 0.5 ** (gone / CAMERA_ATTACK_BEATS))
+      } else if (gone < 0) {
+        this.lastKick = Number.NEGATIVE_INFINITY
+      }
+      if (step > this.lastStep) {
+        const accent = accents[((step % STEPS_PER_BAR) + STEPS_PER_BAR) % STEPS_PER_BAR] ?? 0
+        this.level   = Math.max(this.level, accent)
+        if (accent > 0 && beat - this.lastKick >= CAMERA_MIN_GAP_BEATS) {
+          this.kick     = Math.max(this.kick, accent)
+          this.lastKick = beat
+        }
+      }
     }
     this.lastStep = step
     this.lastBeat = beat

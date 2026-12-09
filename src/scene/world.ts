@@ -533,13 +533,13 @@ export class World implements PointerTarget {
   }
 
   /**
-   * The shot under way has gone by `progress` (0 to 1) of its length. `pump` (0 to 1) is how hard the
-   * last accent kicked: the view pushes in and leans a little. With a `hue`, the background takes it
+   * The shot under way has gone by `progress` (0 to 1) of its length. `kick` (0 to 1) is how hard the
+   * view is kicked: it pushes in and leans a little; `pump` (0 to 1, sharper) lightens the background. With a `hue`, the background takes it
    * (tinted from the theme's background, lighter by the kick), else it stays the theme's.
    */
-  frameShot(progress: number, pump = 0, hue: number | null = null): void {
+  frameShot(progress: number, pump = 0, hue: number | null = null, kick = pump): void {
     if (!this.show) return
-    this.shots.frame(progress, pump)
+    this.shots.frame(progress, kick)
     if (hue != null) {
       // The whole picture (text and all) turns by `hue`; the background is tinted first, so it is the colour of that hue too.
       const color = showBackground(this.palette.background, BACKGROUND_HUE, pump)

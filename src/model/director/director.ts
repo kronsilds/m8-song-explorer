@@ -42,8 +42,10 @@ export interface DirectorFrame {
   beat    : number
   start   : number
   end     : number
-  /** How hard the last accent kicked, 0 to 1, dying away. */
+  /** How hard the last accent kicked, 0 to 1, dying away (sharp: for the background). */
   pump    : number
+  /** The same for the camera: softer, at most one kick a beat. */
+  kick    : number
   /** The pulse read from the notes of the bar (what plays now, or the whole song when stopped). */
   pulse   : Pulse
   /** The background's hue, in degrees. */
@@ -109,6 +111,7 @@ export class Director {
       start,
       end,
       pump,
+      kick    : this.pump.camera,
       pulse   : this.pulse,
       hue     : hueAt(clock.beat, this.hue0)
     }

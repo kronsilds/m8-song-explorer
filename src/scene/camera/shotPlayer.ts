@@ -15,8 +15,8 @@ import type { CameraRig } from './rig'
 
 const radians   = MathUtils.degToRad
 /** What a full kick does: the share of the distance it pushes in, and the degrees it leans. */
-const PUMP_ZOOM = 0.05
-const PUMP_ROLL = 0.8
+const PUMP_ZOOM = 0.025
+const PUMP_ROLL = 0.4
 
 const lerp    = (from: number, to: number, share: number): number => from + (to - from) * share
 

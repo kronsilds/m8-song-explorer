@@ -72,8 +72,9 @@ cannot press Play by accident), and the view goes back to where it was.
   least about 3.5 seconds, whatever the tempo.
 - **Pulse**: once a bar it reads which steps the tracks hit (the whole song when stopped, the
   phrases that play now while it plays) and the beat grid that fits them best (every 2, 4 or 8
-  steps). Each accent kicks the view: it pushes in about 5 % and leans under a degree, then settles
-  within a beat, the downbeat hardest. A song with no notes still kicks, weakly, on the beat.
+  steps). Each accent kicks the view: it pushes in about 2.5 % and leans under half a degree, then
+  settles within a beat, the downbeat hardest. The view takes at most one kick a beat and eases into it,
+  so a fast pulse (8th notes) does not shake it; the background flash still follows every accent. A song with no notes still kicks, weakly, on the beat.
 - **Colours**: all the colours of the theme (text, panels and background) turn round the colour
   wheel, a full turn in about two minutes at 128 BPM, and the background brightens on each kick. A
   hue turn keeps each colour's lightness, so the text keeps its contrast, and the theme's own

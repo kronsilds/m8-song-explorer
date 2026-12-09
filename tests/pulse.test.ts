@@ -111,6 +111,27 @@ test('the pump kicks as each accent step is reached and dies away', () => {
   expect(seen[at + 29]).toBeLessThan(0.1)
 })
 
+test('the camera takes at most one soft kick a beat, however fast the pulse', () => {
+  // A kick on every other step (8th notes): 5 a second at 160 BPM.
+  const accents = Array.from({ length: STEPS_PER_BAR }, (_, step) => (step % 2 === 0 ? 1 : 0))
+  const pump    = new Pump()
+  const per     = 1 / 60
+  const sharp   : number[] = []
+  const soft    : number[] = []
+  for (let beat = 0; beat < 8; beat += per) {
+    sharp.push(pump.frame(beat, accents))
+    soft.push(pump.camera)
+  }
+  const peaks = (series: number[]): number => series.filter((value, i) => i > 0 && i < series.length - 1 && value > 0.2 && value >= series[i - 1] && value > series[i + 1]).length
+  // The sharp kick peaks on each accent (16 in 8 beats), the camera's about once a beat.
+  expect(peaks(sharp)).toBeGreaterThanOrEqual(14)
+  expect(peaks(soft)).toBeLessThanOrEqual(9)
+  // Its attack is not a jump: no frame moves it by more than a fifth.
+  const steps = soft.slice(1).map((value, i) => Math.abs(value - soft[i]))
+  expect(Math.max(...steps)).toBeLessThan(0.2)
+  expect(Math.max(...soft)).toBeLessThanOrEqual(1)
+})
+
 test('the pump does not kick when the clock is moved back onto the music', () => {
   const accents = new Array<number>(STEPS_PER_BAR).fill(1)
   const pump    = new Pump()
