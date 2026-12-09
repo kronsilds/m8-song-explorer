@@ -26,6 +26,7 @@ import { bindKeyboard, type KeyCommands } from './keyboard'
 import { LiveSync } from './liveSync'
 import { PlaybackFeed } from './playbackFeed'
 import { preferences } from './preferences'
+import { Screensaver } from './screensaver'
 import { ShownSong } from './shownSong'
 import { ThemeColorsSource } from './themeColors'
 import { TrackMixer } from './trackMixer'
@@ -35,18 +36,19 @@ import { ViewToggles } from './viewToggles'
 const SILENT_ACTIONS : Action[] = ['help', 'follow', 'autoselect', 'explore', 'theme', 'chords']
 
 export class ExplorerApp {
-  private readonly hud      : Hud
-  private readonly world    : World
-  private readonly theme    : ThemeColorsSource
-  private readonly song     : ShownSong
-  private readonly session  = new DeviceSession()
-  private readonly cursor   = new DeviceCursor()
-  private readonly playback : PlaybackFeed
-  private readonly live     : LiveSync
-  private readonly mixer    : TrackMixer
-  private readonly tasks    : DeviceTasks
-  private readonly link     : DeviceLink
-  private readonly toggles  : ViewToggles
+  private readonly hud         : Hud
+  private readonly world       : World
+  private readonly theme       : ThemeColorsSource
+  private readonly song        : ShownSong
+  private readonly session     = new DeviceSession()
+  private readonly cursor      = new DeviceCursor()
+  private readonly playback    : PlaybackFeed
+  private readonly live        : LiveSync
+  private readonly mixer       : TrackMixer
+  private readonly tasks       : DeviceTasks
+  private readonly link        : DeviceLink
+  private readonly toggles     : ViewToggles
+  private readonly screensaver : Screensaver
 
   /** Shows the HUD at once, and the 3D view once the text font is loaded. */
   static async start(root: HTMLElement): Promise<ExplorerApp> {
@@ -113,6 +115,20 @@ export class ExplorerApp {
         this.updateButtons()
       }
     })
+    this.screensaver  = new Screensaver(world, hud, {
+      song       : () => this.song.context,
+      playheads  : () => this.playback.tracker.playheads(performance.now()),
+      bpm        : () => (this.playback.tracker.playing ? this.playback.tracker.bpm : (this.song.model.tempo ?? this.playback.tracker.bpm)),
+      wallDegrees: () => preferences.wallDegrees.get(),
+      canStart   : () => !session.task
+    })
+    const idleMinutes = preferences.idleMinutes.get()
+    this.screensaver.setIdleMinutes(idleMinutes)
+    hud.setIdleMinutes(idleMinutes)
+    hud.onIdleMinutes = (minutes) => {
+      preferences.idleMinutes.set(minutes)
+      this.screensaver.setIdleMinutes(minutes)
+    }
     const commands    = this.commands()
     this.hud.onAction = (action) => {
       const on = commands[action]()
@@ -136,28 +152,29 @@ export class ExplorerApp {
   private commands(): Record<Action, () => unknown> {
     const { world, hud, live, tasks, toggles } = this
     return {
-      device    : () => void this.link.toggleDevice(),
-      explore   : () => void tasks.explore(),
-      cancel    : () => tasks.cancel(),
-      theme     : () => void tasks.readTheme(),
-      chords    : () => void tasks.readChords(),
-      follow    : () => live.toggleFollow(),
-      autoselect: () => live.toggleAutoSelect(),
-      front     : () => world.view('front'),
-      angle     : () => world.view('angle'),
-      side      : () => world.view('side'),
-      overview  : () => world.view('overview'),
-      expand    : () => world.toggleAllFolds(),
-      allfx     : () => world.toggleAllFolds('fx'),
-      allpanels : () => world.toggleAllFolds('panels'),
-      dramatic  : () => toggles.toggleDramatic(),
-      played    : () => toggles.togglePlayedNotes(),
-      trim      : () => toggles.toggleTrimTables(),
-      export    : () => downloadSong(this.song.model),
-      import    : () => void this.importSong(),
-      demo      : () => this.song.show(demoSong(), false),
-      show      : () => void tasks.showSelection(),
-      help      : () => hud.toggleHelp()
+      device     : () => void this.link.toggleDevice(),
+      explore    : () => void tasks.explore(),
+      cancel     : () => tasks.cancel(),
+      theme      : () => void tasks.readTheme(),
+      chords     : () => void tasks.readChords(),
+      follow     : () => live.toggleFollow(),
+      autoselect : () => live.toggleAutoSelect(),
+      front      : () => world.view('front'),
+      angle      : () => world.view('angle'),
+      side       : () => world.view('side'),
+      overview   : () => world.view('overview'),
+      expand     : () => world.toggleAllFolds(),
+      allfx      : () => world.toggleAllFolds('fx'),
+      allpanels  : () => world.toggleAllFolds('panels'),
+      dramatic   : () => toggles.toggleDramatic(),
+      screensaver: () => this.screensaver.start(true),
+      played     : () => toggles.togglePlayedNotes(),
+      trim       : () => toggles.toggleTrimTables(),
+      export     : () => downloadSong(this.song.model),
+      import     : () => void this.importSong(),
+      demo       : () => this.song.show(demoSong(), false),
+      show       : () => void tasks.showSelection(),
+      help       : () => hud.toggleHelp()
     }
   }
 
@@ -181,6 +198,7 @@ export class ExplorerApp {
       '3'               : command.side,
       e                 : command.expand,
       x                 : command.dramatic,
+      s                 : command.screensaver,
       t                 : command.played,
       a                 : command.autoselect,
       f                 : () => world.focusSelection(),

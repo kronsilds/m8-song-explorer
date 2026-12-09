@@ -419,6 +419,65 @@ export class Navigator {
   }
 
   // ---------------------------------------------------------------------------
+  // Directed shots (the screensaver; see ShotPlayer)
+
+  /** The view is about this track (as if pressed by hand): the framings and the headers go by it. */
+  holdTrack(track: number | null): void {
+    this.focus.handTrack = track
+  }
+
+  /**
+   * Unfolds the walls of these tracks (and folds what navigations unfolded elsewhere) until
+   * something else is asked: the way a click on a track opens it, for several tracks at once.
+   */
+  openTracks(tracks: number[]): void {
+    const keep    = new Set(tracks)
+    const folding = this.folds.unfoldedByNavigation(null).filter((track) => !keep.has(track))
+    this.folds.foldNavigation(folding)
+    const changed = [...folding]
+    for (const track of tracks) {
+      const opened = this.folds.opened(track)
+      const closed = FOLD_SECTIONS.filter((section) => !opened[section])
+      for (const section of closed) this.folds.unfoldByNavigation(track, section)
+      if (closed.length) changed.push(track)
+    }
+    if (changed.length) this.hooks.foldsChanged(changed)
+  }
+
+  /** Folds again every wall a navigation unfolded, and lets go of the track held. */
+  closeOpened(): void {
+    this.focus.handTrack = null
+    const folding        = this.folds.unfoldedByNavigation(null)
+    if (!folding.length) return
+    this.folds.foldNavigation(folding)
+    this.hooks.foldsChanged(folding)
+  }
+
+  /**
+   * Frames a track at these angles (radians): the goal turns to them, and its target and distance
+   * are the ones that centre the track (with the wall it has unfolded) and fill the screen with it.
+   */
+  frameTrack(track: number, yaw: number, pitch: number, roll: number): void {
+    const goal = this.rig.goal
+    this.holdTrack(track)
+    goal.yaw   = yaw
+    goal.pitch = pitch
+    goal.roll  = roll
+    goal.target.copy(this.trackCentre(goal, track, this.folds.isUnfolded(track), true))
+    this.preset = null
+    this.hooks.invalidate()
+  }
+
+  /** Scrolls so that timeline row `row` (and `rows` more) of a track shows at the height a playhead does. */
+  showRow(track: number, row: number, rows: number): void {
+    const layout = this.content.layout
+    if (!layout) return
+    const point = new Vector3(this.placement.settledX(track) + FRONT_W / 2, layout.rowY(row) - rows * ROW_H, 0)
+    showAtHeight(this.rig.goal, this.probe.lens(), point, PLAYHEAD_NDC_Y)
+    this.sticky.clampGoal()
+  }
+
+  // ---------------------------------------------------------------------------
   // What a navigation shows
 
   /**

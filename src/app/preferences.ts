@@ -2,7 +2,7 @@
 
 import { DEFAULT_CHANNEL } from '../m8/midiControl'
 import { readItem, writeItem } from '../model/storage'
-import { DEFAULT_WALL_DEGREES, WALL_DEGREES_RANGE } from '../model/viewOptions'
+import { DEFAULT_WALL_DEGREES, IDLE_CHOICES, WALL_DEGREES_RANGE } from '../model/viewOptions'
 
 export interface Preference<T> {
   get(): T
@@ -39,6 +39,15 @@ const wallDegrees        : Preference<number> = {
   set: (degrees) => writeItem('wall-degrees', String(degrees))
 }
 
+/** Minutes without input after which the screensaver starts by itself (0: never). */
+const idleMinutes        : Preference<number> = {
+  get: () => {
+    const minutes = Number(readItem('idle-minutes'))
+    return IDLE_CHOICES.some((choice) => choice === minutes) ? minutes : 0
+  },
+  set: (minutes) => writeItem('idle-minutes', String(minutes))
+}
+
 export const preferences = {
   /** Skewed, tilted camera angles. */
   dramatic   : flag('dramatic', false),
@@ -50,5 +59,6 @@ export const preferences = {
   trimTables : flag('trim-tables', true),
   /** The selection panel stays open. */
   infoPinned : flag('info-pinned', false),
+  idleMinutes,
   ccMapChannel
 }

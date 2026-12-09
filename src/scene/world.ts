@@ -19,6 +19,7 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three'
+import type { Shot } from '../model/director/shots'
 import { hex2 } from '../model/hex'
 import type { DeviceEdit, TrackPlayhead, TrackToggle } from '../model/live'
 import type { Palette } from '../model/palette'
@@ -29,7 +30,8 @@ import { DEFAULT_WALL_DEGREES } from '../model/viewOptions'
 import type { ViewPreset } from './camera/cameraAngles'
 import { HandCamera } from './camera/handCamera'
 import { type CoveredArea, Navigator } from './camera/navigator'
-import { CameraRig } from './camera/rig'
+import { CameraRig, type RigPose } from './camera/rig'
+import { ShotPlayer } from './camera/shotPlayer'
 import { StickyHeaders } from './camera/stickyHeaders'
 import { ViewFocus } from './camera/viewFocus'
 import { ViewProbe } from './camera/viewProbe'
@@ -88,6 +90,8 @@ export class World implements PointerTarget {
   onTrackButton     : (track: number, kind: TrackToggle) => void = () => {}
   /** A track unfolded or folded a part of its wall. */
   onFolds           : () => void = () => {}
+  /** Called at the start of every frame with the milliseconds since the last one: the screensaver's director runs here. */
+  beforeFrame       : ((ms: number) => void) | null = null
 
   private readonly content      : SceneContent = {
     layout    : null,
@@ -104,6 +108,9 @@ export class World implements PointerTarget {
   private readonly marks        : PlaybackMarks
   private readonly navigator    : Navigator
   private readonly hand         : HandCamera
+  private readonly shots        : ShotPlayer
+  /** A directed show runs (see startShow): the camera is the director's. */
+  private show                  : { pose: RigPose; followPlayback: boolean } | null = null
   private readonly root         = new Group()
   private readonly spine        = new Group()
   private readonly picker       : ScenePicker
@@ -152,6 +159,7 @@ export class World implements PointerTarget {
       }
     })
     this.hand                            = new HandCamera(rig, this.probe, this.placement, focus, this.navigator)
+    this.shots                           = new ShotPlayer(rig, this.navigator, this.hand)
     this.scene.add(this.root, this.spine)
     this.scene.fog    = new Fog(0x000000, 100, 400)
     this.pool.onReady = () => this.invalidate()
@@ -464,6 +472,8 @@ export class World implements PointerTarget {
    * comes into view (it scrolls there unless `scroll` is off). Null stops following.
    */
   follow(selection: Selection | null, options: { scroll?: boolean } = {}): void {
+    // A directed show has the camera: the M8 cursor does not move it.
+    if (this.show) return
     this.navigator.follow(selection, options.scroll !== false)
   }
 
@@ -477,6 +487,64 @@ export class World implements PointerTarget {
     const jumped = this.navigator.aimAtPlayhead()
     if (jumped) this.invalidate()
     return jumped
+  }
+
+  // ---------------------------------------------------------------------------
+  // Directed show (the screensaver; see ShotPlayer)
+
+  /** A directed show runs: the camera does what the director says, and the M8 cursor and the selection leave it alone. */
+  get directed(): boolean {
+    return this.show != null
+  }
+
+  /** The camera is the director's from now on; the view is remembered for endShow. */
+  startShow(): void {
+    if (this.show) return
+    const { goal }                = this.rig
+    this.show                     = {
+      pose          : {
+        target  : goal.target.clone(),
+        yaw     : goal.yaw,
+        pitch   : goal.pitch,
+        distance: goal.distance,
+        roll    : goal.roll
+      },
+      followPlayback: this.navigator.followPlayback
+    }
+    // The shots follow the playhead themselves.
+    this.navigator.followPlayback = false
+    this.invalidate()
+  }
+
+  /** A cut to a shot. */
+  beginShot(shot: Shot): void {
+    if (!this.show) return
+    this.shots.begin(shot)
+    this.invalidate()
+  }
+
+  /** The shot under way has gone by `progress` (0 to 1) of its length. */
+  frameShot(progress: number): void {
+    if (!this.show) return
+    this.shots.frame(progress)
+    this.invalidate()
+  }
+
+  /** The show is over: the walls it opened fold, and the view eases back to where it was. */
+  endShow(): void {
+    const { show } = this
+    if (!show) return
+    this.show = null
+    this.shots.end()
+    this.navigator.closeOpened()
+    this.navigator.followPlayback = show.followPlayback
+    const { goal }                = this.rig
+    goal.target.copy(show.pose.target)
+    goal.yaw      = show.pose.yaw
+    goal.pitch    = show.pose.pitch
+    goal.distance = show.pose.distance
+    goal.roll     = show.pose.roll
+    this.invalidate()
   }
 
   /** Tells the view how many pixels at its top the HUD covers: the track headers stick right under them. */
@@ -634,11 +702,14 @@ export class World implements PointerTarget {
       focus.handTrack     = null
     }
     focus.selection = selection
+    // A directed show has the camera and the walls: a selection (Auto select) marks its cell and moves nothing.
+    const moves     = !this.show
     // Leaving a track folds what navigations unfolded on it (cleared, the followed M8 cursor's track keeps them).
-    navigator.foldAutoExcept(selection ? selectionTrack(selection) : focus.followedTrack)
+    if (moves) navigator.foldAutoExcept(selection ? selectionTrack(selection) : focus.followedTrack)
     this.refreshMarkers()
     // The HUD first: its selection panel takes its new size, which the framing keeps clear of.
     if (changed && !options.silent) this.onSelect(selection)
+    if (!moves) return
     if (selection && options.turn) navigator.reachCell(selection, true, options.landTop)
     else if (selection && options.reveal !== false) navigator.scrollIntoView(selection)
     if (selection && options.focus) navigator.focusSelection(selection)
@@ -819,8 +890,10 @@ export class World implements PointerTarget {
 
   private tick(): void {
     const now       = performance.now()
-    const dt        = Math.min(0.05, (now - this.lastTickAt) / 1000)
+    const elapsed   = now - this.lastTickAt
+    const dt        = Math.min(0.05, elapsed / 1000)
     this.lastTickAt = now
+    this.beforeFrame?.(Math.min(1000, elapsed))
     this.placement.noteSettledColumns()
     this.sticky.limitPan()
     let busy       = this.rig.update(dt)
@@ -861,7 +934,8 @@ export class World implements PointerTarget {
    * ~40 fps for other animations, nothing when still.
    */
   private renderAtCadence(now: number, state: { moving: boolean; playing: boolean; pulsing: boolean }): void {
-    const interacting = now - this.interactedAt < INTERACTION_MS
+    // A directed show moves the camera every frame: full frame rate, so its moves are smooth.
+    const interacting = this.show != null || now - this.interactedAt < INTERACTION_MS
     const interval    = interacting
       ? 0
       : state.playing

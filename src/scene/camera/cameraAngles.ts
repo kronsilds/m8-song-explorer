@@ -3,6 +3,7 @@
 // take each cut.
 
 import { MathUtils } from 'three'
+import { SIDE_PAST_WALL } from '../../model/viewOptions'
 
 export type ViewPreset = 'front' | 'angle' | 'side' | 'overview'
 export type TurnPreset = Exclude<ViewPreset, 'overview'>
@@ -14,9 +15,6 @@ export interface CameraAngles {
 }
 
 const degrees                 = MathUtils.degToRad
-
-/** How far past square to an open wall Side goes. Further, the next unfolded track hides too much of it. */
-const SIDE_PAST_WALL          = 18
 
 /**
  * Yaw and pitch of each preset, in degrees. The two turned ones are meant to look clearly

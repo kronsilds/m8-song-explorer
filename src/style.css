@@ -766,3 +766,22 @@ body,
     display: none;
   }
 }
+
+/* --- screensaver ------------------------------------------------------- */
+
+/* The screensaver shows the song and nothing else: no bars, panels, notices or hints, and no pointer. */
+.calm .topbar,
+.calm .menu,
+.calm .info,
+.calm .progress,
+.calm .confirm,
+.calm .toast,
+.calm .help,
+.calm .footer {
+  display: none !important;
+}
+
+.calm,
+.calm .world {
+  cursor: none;
+}

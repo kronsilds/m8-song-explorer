@@ -5,7 +5,7 @@
 import { debugLog } from '../model/debugLog'
 import type { CellDescription } from '../model/description'
 import type { Palette } from '../model/palette'
-import { WALL_DEGREES_RANGE } from '../model/viewOptions'
+import { IDLE_CHOICES, WALL_DEGREES_RANGE } from '../model/viewOptions'
 
 /** A part of the view a panel of the HUD covers, in pixels from the view's top-left corner (the 3D view keeps clear of it). */
 export type CoveredArea = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>
@@ -26,6 +26,7 @@ export type Action =
   | 'allfx'
   | 'allpanels'
   | 'dramatic'
+  | 'screensaver'
   | 'played'
   | 'trim'
   | 'export'
@@ -77,6 +78,7 @@ const HELP_HTML         = `
     <dt>E · F</dt><dd>unfold (or fold) every track · focus selection</dd>
     <dt>I</dt><dd>turn the selected instrument panel over: its table or its instrument (parameters and modulators). It turns by itself while the M8 shows that instrument</dd>
     <dt>X</dt><dd>dramatic angles: each cut to front, turn or side takes a skewed angle</dd>
+    <dt>S</dt><dd>screensaver: full screen, the menus go, and the camera cuts and moves by itself in time with the song (any key, click or mouse move ends it)</dd>
     <dt>T</dt><dd>played notes: transposed phrases show the notes they play instead of the notes written</dd>
     <dt>A</dt><dd>auto select: the selection follows the M8 cursor</dd>
     <dt>Enter</dt><dd>show the selection on the M8</dd>
@@ -109,6 +111,8 @@ export class Hud {
   onChannel      : (channel: number) => void = () => {}
   /** The wall angle slider moved (degrees). */
   onWallDegrees  : (degrees: number) => void = () => {}
+  /** The idle time that starts the screensaver was changed (minutes, 0 for never). */
+  onIdleMinutes  : (minutes: number) => void = () => {}
   /** The selection panel was pinned open or unpinned. */
   onInfoPinned   : (pinned: boolean) => void = () => {}
   /** The ? button was double clicked: save the debug log. */
@@ -123,6 +127,7 @@ export class Hud {
   private readonly channelSelect = element('select', 'channel-select')
   private readonly wallSlider    = element('input', 'wall-slider')
   private readonly wallValue     = element('span', 'wall-value')
+  private readonly idleSelect    = element('select', 'channel-select')
   private readonly status        = element('div', 'status')
   private readonly summary       = element('div', 'summary')
   private readonly buttons       = new Map<Action, HTMLButtonElement>()
@@ -245,6 +250,12 @@ export class Hud {
     section(
       'VIEW',
       ['dramatic', 'Dramatic', 'Skewed, tilted camera angles for front, turn and side (X)'],
+      [
+        'screensaver',
+        'Screensaver',
+        'Full screen, no menus: the camera picks tracks, cuts and moves in time with the tempo, whether the song plays or not (S). Any key, click or mouse move ends it',
+      ],
+      this.buildIdlePicker(),
       ['played', 'Played notes', 'Notes show what they play instead of what is written: moved by a transpose in the transpose colour, moved only by the scale in the scale colour (T)'],
       ['trim', 'Trim tables', 'Tables show their rows down to the last one with something in it; an empty table shows only its title'],
       this.buildWallSlider(),
@@ -305,6 +316,25 @@ export class Hud {
   setWallDegrees(degrees: number): void {
     this.wallSlider.value      = String(degrees)
     this.wallValue.textContent = `${degrees}°`
+  }
+
+  /** How long the page may be left alone before the screensaver starts by itself. */
+  private buildIdlePicker(): HTMLElement {
+    const label = element('label', 'tool channel', 'START AFTER ')
+    label.title = 'Start the screensaver by itself when nothing was touched for this long (it cannot go full screen then: press S, or F11, for that)'
+    for (const minutes of IDLE_CHOICES) this.idleSelect.append(new Option(minutes === 0 ? 'never' : `${minutes} min`, String(minutes)))
+    this.idleSelect.addEventListener('change', () => this.onIdleMinutes(Number(this.idleSelect.value)))
+    label.append(this.idleSelect)
+    return label
+  }
+
+  setIdleMinutes(minutes: number): void {
+    this.idleSelect.value = String(minutes)
+  }
+
+  /** The screensaver: every panel, button and hint goes, and so does the pointer. */
+  setCalm(calm: boolean): void {
+    this.root.classList.toggle('calm', calm)
   }
 
   /** The MIDI channel the track mute / solo buttons send on: the M8's CC MAP CHAN. */

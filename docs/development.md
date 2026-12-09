@@ -63,6 +63,16 @@ Each large part is a small front that hands its work to parts with one job each:
 - `m8/playback.ts` (`PlaybackTracker`) measures on the device where each track plays (screen
   markers, MIDI clock and transport); how tracks move through the song in clock ticks (grooves,
   chain ends, HOPs, phrase loops) is `model/music/songWalk.ts`.
+- The screensaver (see the [guide](guide.md#screensaver)) is split in three. `model/director/` is
+  pure and seeded: `beatClock.ts` (beats from the tempo, kept on the music's bar), `activity.ts` (how
+  busy each phrase is), `shots.ts` (`planShot`: the next shot, with the rules of its grammar),
+  `director.ts` (`Director`: frame by frame, when to cut and how far through the shot it is), all
+  under `tests/director.test.ts`, which simulates 60 fps frames to check the cuts land on bar lines.
+  `scene/camera/shotPlayer.ts` plays a shot on the camera (cuts to its framing, moves the angles,
+  turning around the track as a turn by hand does) through `World.startShow` / `beginShot` /
+  `frameShot` / `endShow`; while a show runs `World.follow` and `World.select` leave the camera and
+  the walls alone. `app/screensaver.ts` is the glue: fullscreen, wake lock, idle start, the input
+  that ends it, and the `shot` events in the debug log.
 
 ## Debug log
 

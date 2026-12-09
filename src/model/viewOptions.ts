@@ -7,3 +7,7 @@ export const WALL_DEGREES_RANGE   = {
 } as const
 /** How far the wall is turned by default, in degrees. */
 export const DEFAULT_WALL_DEGREES = 40
+/** Idle times (minutes) the screensaver may start after; 0 is never. */
+export const IDLE_CHOICES         = [0, 1, 2, 5, 10, 30] as const
+/** How far past square to an open wall the Side view goes, in degrees. Further, the next unfolded track hides too much of it. */
+export const SIDE_PAST_WALL       = 18

@@ -45,6 +45,33 @@ What the explorer shows, and how it behaves while you use it. The keys and butto
   middle of the view is the focused one. The wheel scrolls (Shift: sideways only), Ctrl+wheel zooms toward the pointer in finer steps the closer the view is.
   A click on a track unfolds its wall until a click or navigation goes to another track (its FX / INS buttons keep it).
 
+## Screensaver
+
+`S`, or **Screensaver** in the Options panel, goes full screen, hides every menu and the pointer,
+and lets the camera film the song by itself. It also starts by itself after 1 to 30 minutes
+without input when **Start after** (Options panel) says so; it cannot go full screen then (the
+browser wants a key press or a click for that), so press `S`, or F11 first, to have it all.
+Any key, click, wheel or move of the mouse ends it (that input does nothing else, so a key
+cannot press Play by accident), and the view goes back to where it was.
+
+- **Shots**: it picks a busy track (one that plays, while the song plays), then a kind of shot: the
+  whole song pushing in, the tracker view, a turn from above, an orbit around the track, a low or a
+  high angle with a lean, a close-up (right up to the busiest phrase of a track, tipped and
+  leaning, with its panels open), or a travel along three to five open walls seen from the side.
+  The angles are dramatic: most shots lean and push in well past the framing of the track. Walls open
+  and fold for the shots that want them. It does not repeat a kind twice in a row and shies away from
+  the track it filmed a moment ago.
+- **Time**: it counts beats from the tempo (the M8's clock while the song plays, the song's own
+  tempo when stopped). A shot lasts whole bars (a bar is a phrase: 16 steps) and cuts come on bar
+  lines; the moves inside a shot end on the bar line too. While the song plays, the count is kept on
+  the music's bar from the playheads, so the cuts stay with the music through tempo changes. Shots last at
+  least about 3.5 seconds, whatever the tempo.
+- **Stopped song**: it looks at one of the track's busier phrases and scrolls down it as the shot goes.
+  While the song plays, the playhead leads the height.
+- It moves the camera and the walls only. It presses no key on the M8, and the M8 cursor, Follow M8 and
+  Auto select do not move the camera while it runs. The debug log notes each shot (`shot`) and the
+  start and end of the show (`screensaver`).
+
 ## Folding the wall
 
 - **Fold buttons** (`FX` and `INS` on the line under each track's title, beside `+`): a track
