@@ -63,6 +63,8 @@ const PULSE_FRAME_MS      = 66
 /** Full frame rate for this long after the user touches the view. */
 const INTERACTION_MS      = 400
 const BAND_RULE_OPACITY   = 0.9
+/** The hue (degrees) the screensaver tints the background with before the whole picture turns, so that turn gives the background the hue it says. */
+const BACKGROUND_HUE      = 210
 
 /** How the camera moves when a selection is made. */
 export interface SelectOptions {
@@ -112,7 +114,7 @@ export class World implements PointerTarget {
   private readonly shots        : ShotPlayer
   /** A directed show runs (see startShow): the camera is the director's. */
   private show                  : { pose: RigPose; followPlayback: boolean } | null = null
-  /** The show tints the background (frameShot) instead of the palette's own. */
+  /** The show tints the background and turns the colours (frameShot) instead of the palette's own. */
   private tinted                = false
   private readonly root         = new Group()
   private readonly spine        = new Group()
@@ -254,6 +256,7 @@ export class World implements PointerTarget {
   }
 
   private applyPalette(): void {
+    if (this.tinted) this.renderer.domElement.style.filter = ''
     this.tinted                   = false
     const background              = new Color(this.palette.background)
     this.scene.background         = background
@@ -523,6 +526,8 @@ export class World implements PointerTarget {
   /** A cut to a shot. */
   beginShot(shot: Shot): void {
     if (!this.show) return
+    // The panel turns over first, so the framing sees the room its face takes.
+    this.showFace(shot.face ? this.facePanelOf(shot) : null)
     this.shots.begin(shot)
     this.invalidate()
   }
@@ -536,10 +541,12 @@ export class World implements PointerTarget {
     if (!this.show) return
     this.shots.frame(progress, pump)
     if (hue != null) {
-      const color = showBackground(this.palette.background, hue, pump)
+      // The whole picture (text and all) turns by `hue`; the background is tinted first, so it is the colour of that hue too.
+      const color = showBackground(this.palette.background, BACKGROUND_HUE, pump)
       ;(this.scene.background as Color).set(color)
       ;(this.scene.fog as Fog).color.set(color)
-      this.tinted = true
+      this.renderer.domElement.style.filter = `hue-rotate(${Math.round(hue * 2) / 2}deg)`
+      this.tinted                           = true
     } else if (this.tinted) {
       this.applyPalette()
     }
@@ -552,6 +559,7 @@ export class World implements PointerTarget {
     if (!show) return
     this.show = null
     if (this.tinted) this.applyPalette()
+    this.showFace(null)
     this.shots.end()
     this.navigator.closeOpened()
     this.navigator.followPlayback = show.followPlayback
@@ -670,6 +678,23 @@ export class World implements PointerTarget {
     if (!panel || panel.instrument == null || !layout?.instrumentFace(panel.instrument)) return
     this.faces.toggle(panel)
     this.facesChanged()
+  }
+
+  /** The instrument panel a shot turns over: the one of the instrument its track plays most in the phrase it looks at. */
+  private facePanelOf(shot: Shot): Panel | null {
+    const layout = this.content.layout
+    const track  = shot.tracks[0]
+    const found  = layout?.instanceAt(track, shot.row)
+    if (!layout || !found) return null
+    const counts = new Map<number, number>()
+    for (const id of layout.effective.get(found.key) ?? []) if (id != null && layout.instrumentFace(id)) counts.set(id, (counts.get(id) ?? 0) + 1)
+    const [best] = [...counts.entries()].sort((a, b) => b[1] - a[1])
+    return best ? (layout.tracks[track].panels.find((panel) => panel.instrument === best[0]) ?? null) : null
+  }
+
+  /** The screensaver turns a panel to its instrument face (null: back to the tables). */
+  private showFace(panel: Panel | null): void {
+    if (this.faces.setShown(panel)) this.facesChanged()
   }
 
   /** The layout makes room for the faces panels turn to at once, so a framing made now sees where they settle. */

@@ -47,7 +47,8 @@ What the explorer shows, and how it behaves while you use it. The keys and butto
 
 ## Screensaver
 
-`S`, or **Screensaver** in the Options panel, goes full screen, hides every menu and the pointer,
+`S`, or **Start screensaver** in the Options panel (its SCREENSAVER section groups all the options:
+start, **Animated colours**, **Pulse** and **Start after**), goes full screen, hides every menu and the pointer,
 and lets the camera film the song by itself. It also starts by itself after 1 to 30 minutes
 without input when **Start after** (Options panel) says so; it cannot go full screen then (the
 browser wants a key press or a click for that), so press `S`, or F11 first, to have it all.
@@ -70,10 +71,15 @@ cannot press Play by accident), and the view goes back to where it was.
   phrases that play now while it plays) and the beat grid that fits them best (every 2, 4 or 8
   steps). Each accent kicks the view: it pushes in about 5 % and leans under a degree, then settles
   within a beat, the downbeat hardest. A song with no notes still kicks, weakly, on the beat.
-- **Colours**: the background takes a hue that drifts round the colour wheel (a full turn in about
-  two minutes at 128 BPM) and brightens on each kick. Its lightness stays near the theme's, so the
-  text keeps its contrast, and the theme's own background returns when the show ends. **Animated
-  colours** in the Options panel turns this off.
+- **Colours**: all the colours of the theme (text, panels and background) turn round the colour
+  wheel, a full turn in about two minutes at 128 BPM, and the background brightens on each kick. A
+  hue turn keeps each colour's lightness, so the text keeps its contrast, and the theme's own
+  colours return when the show ends. **Animated colours** turns this off.
+- **Pulse**: the slider sets how hard the kicks are, from 0 (the view and background stay still) to
+  200 % (double); 100 % is the usual kick.
+- **Instruments**: some shots (about a third of those with the wall open, close-ups most) turn an
+  instrument panel of their track over to its instrument face, the instrument the track plays most
+  in the phrase on screen, and turn it back at the next cut.
 - **Stopped song**: it looks at one of the track's busier phrases and scrolls down it as the shot goes.
   While the song plays, the playhead leads the height.
 - It moves the camera and the walls only. It presses no key on the M8, and the M8 cursor, Follow M8 and

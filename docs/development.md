@@ -72,8 +72,9 @@ Each large part is a small front that hands its work to parts with one job each:
   frames to check the cuts land on bar lines and the kicks on the accents.
   `scene/camera/shotPlayer.ts` plays a shot on the camera (cuts to its framing, moves the angles,
   turning around the track as a turn by hand does) through `World.startShow` / `beginShot` /
-  `frameShot(progress, pump, hue)` / `endShow` (the tint only touches the scene background and fog,
-  so nothing is rebuilt per frame); while a show runs `World.follow` and `World.select` leave the camera and
+  `frameShot(progress, pump, hue)` / `endShow` (the colours turn by a CSS `hue-rotate` filter on the
+  canvas and a tinted background and fog, so nothing is rebuilt per frame; a shot may turn an
+  instrument panel over through `PanelFaces.setShown`); while a show runs `World.follow` and `World.select` leave the camera and
   the walls alone. `app/screensaver.ts` is the glue: fullscreen, wake lock, idle start, the input
   that ends it, and the `shot` events in the debug log.
 

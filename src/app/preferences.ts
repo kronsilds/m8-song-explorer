@@ -2,7 +2,7 @@
 
 import { DEFAULT_CHANNEL } from '../m8/midiControl'
 import { readItem, writeItem } from '../model/storage'
-import { DEFAULT_WALL_DEGREES, IDLE_CHOICES, WALL_DEGREES_RANGE } from '../model/viewOptions'
+import { DEFAULT_PULSE_INTENSITY, DEFAULT_WALL_DEGREES, IDLE_CHOICES, PULSE_INTENSITY_RANGE, WALL_DEGREES_RANGE } from '../model/viewOptions'
 
 export interface Preference<T> {
   get(): T
@@ -48,6 +48,16 @@ const idleMinutes        : Preference<number> = {
   set: (minutes) => writeItem('idle-minutes', String(minutes))
 }
 
+/** How hard the screensaver's accents kick, in percent. */
+const pulseIntensity     : Preference<number> = {
+  get: () => {
+    const stored = readItem('pulse-intensity')
+    const value  = stored == null ? Number.NaN : Number(stored)
+    return value >= PULSE_INTENSITY_RANGE.min && value <= PULSE_INTENSITY_RANGE.max ? value : DEFAULT_PULSE_INTENSITY
+  },
+  set: (value) => writeItem('pulse-intensity', String(value))
+}
+
 export const preferences = {
   /** Skewed, tilted camera angles. */
   dramatic   : flag('dramatic', false),
@@ -62,5 +72,6 @@ export const preferences = {
   /** The selection panel stays open. */
   infoPinned : flag('info-pinned', false),
   idleMinutes,
+  pulseIntensity,
   ccMapChannel
 }

@@ -121,17 +121,20 @@ export class ExplorerApp {
       bpm        : () => (this.playback.tracker.playing ? this.playback.tracker.bpm : (this.song.model.tempo ?? this.playback.tracker.bpm)),
       wallDegrees: () => preferences.wallDegrees.get(),
       colours    : () => preferences.showColours.get(),
+      pulse      : () => preferences.pulseIntensity.get() / 100,
       canStart   : () => !session.task
     })
     const idleMinutes = preferences.idleMinutes.get()
     this.screensaver.setIdleMinutes(idleMinutes)
     hud.setIdleMinutes(idleMinutes)
-    hud.onIdleMinutes = (minutes) => {
+    hud.setPulseIntensity(preferences.pulseIntensity.get())
+    hud.onPulseIntensity = (percent) => preferences.pulseIntensity.set(percent)
+    hud.onIdleMinutes    = (minutes) => {
       preferences.idleMinutes.set(minutes)
       this.screensaver.setIdleMinutes(minutes)
     }
-    const commands    = this.commands()
-    this.hud.onAction = (action) => {
+    const commands       = this.commands()
+    this.hud.onAction    = (action) => {
       const on = commands[action]()
       // A toggle says which way it went; a plain button has no state.
       if (!SILENT_ACTIONS.includes(action)) debugLog.event('action', typeof on === 'boolean' ? { action, on } : { action })

@@ -46,9 +46,10 @@ reopened at start. Standalone mode has been tried on the device and works.
 | | `FX`, `INS` | In a track header: unfold its step details, its instrument and table panels (until pressed again) |
 | | Wall angle | How far the wall is turned from the front (Options panel) |
 | `X` | Dramatic | Skewed, tilted camera angles for front, turn and side; a new take each time a navigation moves the view (the cell stays put on screen) |
-| `S` | Screensaver | Full screen, menus hidden: the camera picks tracks, cuts and moves by itself in time with the tempo, whether the song plays or not. Any key, click or mouse move ends it (Options panel) |
-| | Animated colours | While the screensaver runs, the background drifts through colours and flashes on the song's accents (on by default; Options panel) |
-| | Start after | Starts the screensaver by itself after 1 to 30 minutes without input (it cannot go full screen then); never by default (Options panel) |
+| `S` | Start screensaver | Full screen, menus hidden: the camera picks tracks, cuts, kicks on the song's accents and sometimes turns an instrument over, in time with the tempo, whether the song plays or not. Any key, click or mouse move ends it (Options panel, SCREENSAVER) |
+| | Animated colours | While the screensaver runs, all the colours of the theme turn round the colour wheel and the background flashes on the song's accents (on by default; Options panel, SCREENSAVER) |
+| | Pulse | How hard the accents kick the screensaver's view and background, 0 to 200 % (100 % by default; Options panel, SCREENSAVER) |
+| | Start after | Starts the screensaver by itself after 1 to 30 minutes without input (it cannot go full screen then); never by default (Options panel, SCREENSAVER) |
 | `T` | Played notes | Notes show what they play (transpose colour; scale colour when only the scale moved them) |
 | `I` | `INST ›` tab | Turn the selected instrument panel over (table / instrument) |
 | | Trim tables | Tables show only rows with content (Options panel) |
@@ -70,7 +71,7 @@ reopened at start. Standalone mode has been tried on the device and works.
 | | Export / Import | Save the explored song as JSON, or load one (Options panel) |
 | | Demo | Show the demo song (Options panel) |
 
-The settings used less often (Dramatic, Screensaver, Played notes, Trim tables, Read theme, CC MAP CH, song
+The settings used less often (Dramatic, the SCREENSAVER section, Played notes, Trim tables, Read theme, CC MAP CH, song
 file) are in the OPTIONS panel, a tab on the left edge: hover to open it, click the tab to keep
 it open.
 

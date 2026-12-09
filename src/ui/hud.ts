@@ -5,7 +5,7 @@
 import { debugLog } from '../model/debugLog'
 import type { CellDescription } from '../model/description'
 import type { Palette } from '../model/palette'
-import { IDLE_CHOICES, WALL_DEGREES_RANGE } from '../model/viewOptions'
+import { IDLE_CHOICES, PULSE_INTENSITY_RANGE, WALL_DEGREES_RANGE } from '../model/viewOptions'
 
 /** A part of the view a panel of the HUD covers, in pixels from the view's top-left corner (the 3D view keeps clear of it). */
 export type CoveredArea = Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>
@@ -107,28 +107,31 @@ const PALETTE_VARIABLES : [variable: string, color: keyof Palette][] = [
 ]
 
 export class Hud {
-  onAction       : (action: Action) => void = () => {}
+  onAction        : (action: Action) => void = () => {}
   /** The mute / solo MIDI channel was changed (1..16). */
-  onChannel      : (channel: number) => void = () => {}
+  onChannel       : (channel: number) => void = () => {}
   /** The wall angle slider moved (degrees). */
-  onWallDegrees  : (degrees: number) => void = () => {}
+  onWallDegrees   : (degrees: number) => void = () => {}
   /** The idle time that starts the screensaver was changed (minutes, 0 for never). */
-  onIdleMinutes  : (minutes: number) => void = () => {}
+  onIdleMinutes   : (minutes: number) => void = () => {}
+  onPulseIntensity: (percent: number) => void = () => {}
   /** The selection panel was pinned open or unpinned. */
-  onInfoPinned   : (pinned: boolean) => void = () => {}
+  onInfoPinned    : (pinned: boolean) => void = () => {}
   /** The ? button was double clicked: save the debug log. */
-  onDebugExport  : () => void = () => {}
+  onDebugExport   : () => void = () => {}
   /** Called with the bottom edge of the top bar (pixels) when its size changes. */
-  onTopBarResize : (bottom: number) => void = () => {}
+  onTopBarResize  : (bottom: number) => void = () => {}
   /** Called with what the selection panel covers of the view (see coveredAreas) when it changes. */
-  onCoveredAreas : (areas: CoveredArea[]) => void = () => {}
-  private topBar!: HTMLElement
-  private root!  : HTMLElement
+  onCoveredAreas  : (areas: CoveredArea[]) => void = () => {}
+  private topBar! : HTMLElement
+  private root!   : HTMLElement
 
   private readonly channelSelect = element('select', 'channel-select')
   private readonly wallSlider    = element('input', 'wall-slider')
   private readonly wallValue     = element('span', 'wall-value')
   private readonly idleSelect    = element('select', 'channel-select')
+  private readonly pulseSlider   = element('input', 'wall-slider')
+  private readonly pulseValue    = element('span', 'wall-value')
   private readonly status        = element('div', 'status')
   private readonly summary       = element('div', 'summary')
   private readonly buttons       = new Map<Action, HTMLButtonElement>()
@@ -251,16 +254,20 @@ export class Hud {
     section(
       'VIEW',
       ['dramatic', 'Dramatic', 'Skewed, tilted camera angles for front, turn and side (X)'],
-      [
-        'screensaver',
-        'Screensaver',
-        'Full screen, no menus: the camera picks tracks, cuts and moves in time with the tempo, whether the song plays or not (S). Any key, click or mouse move ends it',
-      ],
-      ['showcolours', 'Animated colours', 'While the screensaver runs, the background drifts through colours and flashes on the accents of the song'],
-      this.buildIdlePicker(),
       ['played', 'Played notes', 'Notes show what they play instead of what is written: moved by a transpose in the transpose colour, moved only by the scale in the scale colour (T)'],
       ['trim', 'Trim tables', 'Tables show their rows down to the last one with something in it; an empty table shows only its title'],
       this.buildWallSlider(),
+    )
+    section(
+      'SCREENSAVER',
+      [
+        'screensaver',
+        'Start screensaver',
+        'Full screen, no menus: the camera picks tracks, cuts and moves in time with the tempo, whether the song plays or not (S). Any key, click or mouse move ends it',
+      ],
+      ['showcolours', 'Animated colours', 'While the screensaver runs, all the colours of the theme turn round the colour wheel and the background flashes on the accents of the song'],
+      this.buildPulseSlider(),
+      this.buildIdlePicker(),
     )
     section(
       'M8',
@@ -318,6 +325,28 @@ export class Hud {
   setWallDegrees(degrees: number): void {
     this.wallSlider.value      = String(degrees)
     this.wallValue.textContent = `${degrees}°`
+  }
+
+  /** How hard the accents of the song kick the screensaver's camera and background (0: not at all). */
+  private buildPulseSlider(): HTMLElement {
+    const label           = element('label', 'tool wall-angle', 'PULSE ')
+    label.title           = "How hard the accents of the song kick the screensaver's view and background: 0 keeps them still, 100 is the usual kick, 200 doubles it"
+    this.pulseSlider.type = 'range'
+    this.pulseSlider.min  = String(PULSE_INTENSITY_RANGE.min)
+    this.pulseSlider.max  = String(PULSE_INTENSITY_RANGE.max)
+    this.pulseSlider.step = String(PULSE_INTENSITY_RANGE.step)
+    this.pulseSlider.addEventListener('input', () => {
+      const percent               = Number(this.pulseSlider.value)
+      this.pulseValue.textContent = `${percent}%`
+      this.onPulseIntensity(percent)
+    })
+    label.append(this.pulseSlider, this.pulseValue)
+    return label
+  }
+
+  setPulseIntensity(percent: number): void {
+    this.pulseSlider.value      = String(percent)
+    this.pulseValue.textContent = `${percent}%`
   }
 
   /** How long the page may be left alone before the screensaver starts by itself. */

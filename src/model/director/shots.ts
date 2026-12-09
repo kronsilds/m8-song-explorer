@@ -23,6 +23,8 @@ export interface Shot {
   tracks: number[]
   /** Unfolds the walls of its tracks while it lasts. */
   open  : boolean
+  /** Turns an instrument panel of its track over to the instrument face while it lasts (needs the wall open). */
+  face  : boolean
   /** The timeline row it looks at while the song does not play (a playing track's playhead leads otherwise). */
   row   : number
   from  : Angles
@@ -61,6 +63,18 @@ const YAW_RANGE        = [-20, 74] as const
 const PITCH_RANGE      = [-28, 28] as const
 /** Phrases of a travel run. */
 const TRAVEL_TRACKS    = [3, 4, 5] as const
+
+/** The chance a shot with open walls also turns an instrument panel over to its face. */
+const FACE_CHANCE: Record<ShotKind, number> = {
+  overview: 0,
+  front   : 0.25,
+  turn    : 0.35,
+  orbit   : 0.4,
+  low     : 0.3,
+  high    : 0.3,
+  close   : 0.5,
+  travel  : 0
+}
 
 const KINDS: Record<ShotKind, { weight: number; bars: readonly number[] }> = {
   overview: {
@@ -260,12 +274,14 @@ export function planShot(input: PlanInput, rng: Rng, memory: DirectorMemory): Sh
   memory.subjects.push(tracks[0])
   if (memory.kinds.length > REMEMBERED) memory.kinds.shift()
   if (memory.subjects.length > REMEMBERED) memory.subjects.shift()
+  const look    = compose(kind, rng, input.wallDegrees)
   return {
     kind,
     bars,
     tracks,
     row,
     drift: stopped && kind !== 'travel' && kind !== 'overview' ? Math.min(room, Math.round(between(rng, 4, 12))) : 0,
-    ...compose(kind, rng, input.wallDegrees)
+    ...look,
+    face : look.open && rng() < FACE_CHANCE[kind]
   }
 }

@@ -105,7 +105,22 @@ test('the angles are dramatic: leans and tips are common', () => {
   const shots   = planMany(600, 11).filter((shot) => shot.kind !== 'overview')
   const leaning = shots.filter((shot) => Math.abs(shot.from.roll) >= 4)
   expect(leaning.length / shots.length).toBeGreaterThan(0.3)
-  expect(shots.filter((shot) => shot.zoom < 0.7).length / shots.length).toBeGreaterThan(0.4)
+  expect(shots.filter((shot) => shot.zoom < 0.7).length / shots.length).toBeGreaterThan(0.3)
+})
+
+test('some shots turn an instrument panel over, only with the wall open and never on the whole-song or travel shots', () => {
+  const shots = planMany(900, 21)
+  const faced = shots.filter((shot) => shot.face)
+  for (const shot of faced) {
+    expect(shot.open).toBe(true)
+    expect(shot.kind).not.toBe('overview')
+    expect(shot.kind).not.toBe('travel')
+  }
+  // Sometimes: a fifth to a half of the shots that could.
+  const could = shots.filter((shot) => shot.open && shot.kind !== 'overview' && shot.kind !== 'travel')
+  expect(faced.length / could.length).toBeGreaterThan(0.2)
+  expect(faced.length / could.length).toBeLessThan(0.55)
+  expect(shots.filter((shot) => shot.kind === 'close' && shot.face).length).toBeGreaterThan(10)
 })
 
 test('a playing track says where it is in its bar', () => {

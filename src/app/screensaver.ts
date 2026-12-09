@@ -23,8 +23,10 @@ export interface ScreensaverSources {
   bpm(): number
   /** How far the walls are turned from the front, in degrees. */
   wallDegrees(): number
-  /** Whether the background takes the show's colours. */
+  /** Whether the theme's colours turn with the show. */
   colours(): boolean
+  /** How hard the accents kick: 1 is the usual kick, 0 none, 2 double. */
+  pulse(): number
   /** False while something else needs the screen (a task on the M8): the screensaver does not start by itself. */
   canStart(): boolean
 }
@@ -193,6 +195,7 @@ export class Screensaver {
         bars   : frame.shot.bars,
         tracks : frame.shot.tracks.map((track) => track + 1),
         open   : frame.shot.open,
+        face   : frame.shot.face,
         playing: playheads.some((head) => head?.row != null),
         bpm    : Math.round(bpm * 10) / 10,
         beat   : Math.round(frame.beat * 100) / 100,
@@ -202,6 +205,6 @@ export class Screensaver {
         fit    : Math.round(frame.pulse.strength * 100) / 100
       })
     }
-    world.frameShot(frame.progress, frame.pump, sources.colours() ? frame.hue : null)
+    world.frameShot(frame.progress, frame.pump * sources.pulse(), sources.colours() ? frame.hue : null)
   }
 }
