@@ -1,14 +1,15 @@
 // Where the M8 cursor is, as places of the song: every place the item under the cursor
 // appears, and the one the device is on: the song cell it came from, and the chain row (the
-// Chain view's cursor row, the '<' the Phrase view draws at its chain position).
+// Chain view's cursor row, the '<' the Phrase view draws at its chain position). In selection
+// mode, the cells of the block selected, in each of those places.
 
 import type { DeviceFocus } from '../m8/screen/liveScreen'
 import { viewChainPosition } from '../m8/screen/screenReader'
-import { isPhraseColumn, isTableColumn } from '../model/columns'
+import { GRID_FIELDS, isPhraseColumn, isTableColumn, PHRASE_COLUMNS, phraseColumnX, TABLE_COLUMNS, tableColumnX } from '../model/columns'
 import { cellAt, instrumentPage } from '../model/instrumentPage'
 import { TITLE_ROW } from '../model/screens'
 import { type Selection, selectionTrack } from '../model/selection'
-import { TRACKS } from '../model/song'
+import { ROWS_PER_PHRASE, TRACKS } from '../model/song'
 import type { SongContext } from '../model/songContext'
 
 /** A place in a chain: a song cell or a phrase step. */
@@ -127,6 +128,64 @@ export class DeviceCursor {
       default:
         return []
     }
+  }
+
+  /**
+   * In selection mode, the cells of the block selected, from each of `places` (the places of its
+   * top-left cell, from placesOf): phrase steps and table rows by their columns, chain rows of
+   * the same song cell, song cells of the tracks it spans. Empty out of selection mode.
+   */
+  blockOf(song: SongContext, places: readonly Selection[], focus: DeviceFocus): Selection[] {
+    const { block } = focus
+    if (!block) return []
+    const inBlock      = (x: number) => x >= block.left && x < block.right
+    const rows         = (from: number, last: number) => Array.from({ length: Math.max(0, Math.min(block.rows, last - from + 1)) }, (_, i) => from + i)
+    const { timeline } = song
+    return places.flatMap((place): Selection[] => {
+      switch (place.kind) {
+        case 'step': {
+          const columns = PHRASE_COLUMNS.filter((column) => inBlock(phraseColumnX(column)))
+          return rows(place.step, ROWS_PER_PHRASE - 1).flatMap((step) => columns.map((column) => ({
+            kind    : 'step',
+            instance: place.instance,
+            step,
+            column
+          } as const)))
+        }
+        case 'table': {
+          const columns = TABLE_COLUMNS.filter((column) => inBlock(tableColumnX(column)))
+          return rows(place.row, ROWS_PER_PHRASE - 1).flatMap((row) => columns.map((column) => ({
+            ...place,
+            row,
+            column
+          })))
+        }
+        case 'chain': {
+          const { instance } = place
+          if (place.view === 'song') {
+            const tracks = GRID_FIELDS.song.flatMap((field, track) => (inBlock(field.x) ? [track] : []))
+            return rows(instance.songRow, 0xff).flatMap((songRow) => tracks.flatMap((track) => {
+              const first = timeline.byTrack[track].find((i) => i.songRow === songRow && i.chainRow === 0)
+              return first ? [{
+                kind    : 'chain',
+                instance: first,
+                view    : 'song'
+              } as const] : []
+            }))
+          }
+          const chainRows = new Set(rows(instance.chainRow, ROWS_PER_PHRASE - 1))
+          return timeline.byTrack[instance.track]
+            .filter((i) => i.songRow === instance.songRow && chainRows.has(i.chainRow))
+            .map((i) => ({
+              kind    : 'chain',
+              instance: i,
+              view    : 'chain'
+            } as const))
+        }
+        default:
+          return []
+      }
+    })
   }
 
   /**

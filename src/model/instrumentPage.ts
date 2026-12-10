@@ -9,6 +9,10 @@
 //   x 22. FM synth rows hold four operator columns at x 8, 14, 20, 26.
 // - Inst. Mods view: MOD1 and MOD3 side by side from line 2, MOD2 and MOD4 from line 10. Left
 //   labels at x 0 with values at x 5, right labels at x 16 with values at x 21.
+// - Some fields are several cursor stops (the user's report, fw 6.5): a name moves one letter
+//   at a time, a Hypersynth CHORD has its bank and six voices, an FM RATIO its coarse and fine
+//   numbers, an FM LEV/FB its level and feedback. Each stop is a cell of its own, with the
+//   whole field kept in `field`.
 
 import type { Instrument } from './song'
 
@@ -36,6 +40,10 @@ export interface InstrumentCell {
   option   : string | null
   /** Modulator slot 1-4 of an Inst. Mods cell. */
   slot?    : number
+  /** One cursor stop of a field with several ('COARSE', 'FB', 'VOICE 3', 'LETTER 2'). */
+  part?    : string
+  /** The whole field a part belongs to: where it starts and its text ('01.00'). */
+  field?   : { x: number; text: string }
 }
 
 export type ModKind = 'AHD' | 'ADSR' | 'DRUM' | 'LFO' | 'TRIG' | 'TRACKING'
@@ -62,8 +70,10 @@ const OPERATOR_STEP    = 6
 const OPERATORS        = ['A', 'B', 'C', 'D']
 /** Parameters drawn from the middle (80 is the centre). */
 const BIPOLAR_LABELS   = new Set(['PAN', 'DETUNE'])
-/** Hex numbers that are not levels: a channel, a tick count, a slot. */
-const PLAIN_HEX_LABELS = new Set(['CHANNEL', 'TBL.TIC', 'EQ'])
+/** Hex numbers that are not levels: a channel, a tick count, a slot, a ratio's numbers, a chord's intervals. */
+const PLAIN_HEX_LABELS = new Set(['CHANNEL', 'TBL.TIC', 'EQ', 'RATIO', 'CHORD'])
+/** Letters of a name field. */
+const NAME_CHARS       = 12
 /** Inst. Mods zones: label x, value x. */
 const MOD_ZONES        = [[0, 5], [16, 21]] as const
 const MOD_ZONE_WIDTH   = 15
@@ -86,13 +96,6 @@ export function readValue(label: string, text: string): Pick<InstrumentCell, 'sh
       value : Number.parseInt(text, 16),
       option: null
     }
-  }
-  // FM LEV/FB '80/00': the level comes first.
-  const pair = /^([0-9A-F]{2})\/[0-9A-F]{2}$/.exec(text)
-  if (pair) return {
-    shape : 'level',
-    value : Number.parseInt(pair[1], 16),
-    option: null
   }
   // '01LOWPASS', '16WT-OSC:TUBE', '02[A>B+C]>D'; not '001:--' or '00> 00 00'.
   const option = /^([0-9A-F]{2})([A-Z[].*)$/.exec(text)
@@ -123,6 +126,33 @@ function cell(screen: InstrumentScreen, line: number, x: number, label: string, 
   }
 }
 
+/** A field's cursor stops: [x offset, text, part name]. */
+type Stop = [offset: number, text: string, part: string]
+
+/** The cursor stops of a field with several, null for a field that is one stop. */
+function stopsOf(label: string, text: string): Stop[] | null {
+  if (label === 'NAME') return Array.from(text.padEnd(NAME_CHARS, '-').slice(0, NAME_CHARS), (char, i): Stop => [i, char, `LETTER ${i + 1}`])
+  // '01> 00 0B 10 15 -- --': the bank, then six voices.
+  const chord = /^(\S\S)> (\S\S) (\S\S) (\S\S) (\S\S) (\S\S) (\S\S)$/.exec(text)
+  if (label === 'CHORD' && chord) return [[0, chord[1], 'BANK'], ...chord.slice(2).map((voice, i): Stop => [4 + i * 3, voice, `VOICE ${i + 1}`])]
+  const pair  = /^(\S\S)([./])(\S\S)$/.exec(text)
+  if (label === 'RATIO' && pair?.[2] === '.') return [[0, pair[1], 'COARSE'], [3, pair[3], 'FINE']]
+  if (label === 'LEV/FB' && pair?.[2] === '/') return [[0, pair[1], 'LEV'], [3, pair[3], 'FB']]
+  return null
+}
+
+/** A field as cells: one per cursor stop, or the field itself. */
+function fieldCells(screen: InstrumentScreen, line: number, x: number, label: string, text: string, extra: Partial<InstrumentCell> = {}): InstrumentCell[] {
+  const stops = stopsOf(label, text)
+  if (!stops) return [cell(screen, line, x, label, text, extra)]
+  return stops.map(([offset, part, name]) => cell(screen, line, x + offset, label, part, {
+    ...extra,
+    width: part.length,
+    part : name,
+    field: { x, text }
+  }))
+}
+
 const upper = (lines: string[]): string[] => lines.map((line) => line.toUpperCase().trimEnd())
 
 /** The label of a left parameter and where its value starts; null for a line without one. */
@@ -151,7 +181,7 @@ function leftLabel(line: string): { label: string; valueX: number } | null {
 function operatorCells(lineIndex: number, label: string, line: string, valueX: number): InstrumentCell[] | null {
   const values = OPERATORS.map((_, i) => line.slice(valueX + i * OPERATOR_STEP, valueX + i * OPERATOR_STEP + OPERATOR_STEP - 1))
   if (!values.every((value) => /^\S{5}$/.test(value))) return null
-  return values.map((text, i) => cell('inst', lineIndex, valueX + i * OPERATOR_STEP, label, text, { operator: OPERATORS[i] }))
+  return values.flatMap((text, i) => fieldCells('inst', lineIndex, valueX + i * OPERATOR_STEP, label, text, { operator: OPERATORS[i] }))
 }
 
 /**
@@ -170,7 +200,7 @@ export function instrumentCells(rawLines: string[]): InstrumentCell[] {
       return
     }
     if (line.startsWith('NAME ')) {
-      cells.push(cell('inst', index, VALUE_X, 'NAME', line.slice(VALUE_X, VALUE_X + 12).trim() || '------------'))
+      cells.push(...fieldCells('inst', index, VALUE_X, 'NAME', line.slice(VALUE_X, VALUE_X + NAME_CHARS).trim().padEnd(NAME_CHARS, '-')))
       return
     }
     if (line.startsWith('TRANSP.')) {
@@ -199,7 +229,7 @@ export function instrumentCells(rawLines: string[]): InstrumentCell[] {
         if (operators) cells.push(...operators)
         else {
           const text = left.slice(valueX).trim()
-          if (text) cells.push(cell('inst', index, valueX, label, text))
+          if (text) cells.push(...fieldCells('inst', index, valueX, label, text))
         }
       }
     }
@@ -301,8 +331,47 @@ export function cellAt(page: InstrumentPage, screen: InstrumentScreen, line: num
   return onLine.find((c) => x >= c.x && x < c.x + c.width) ?? onLine.reduce<InstrumentCell | null>((best, c) => (!best || Math.abs(c.x - x) < Math.abs(best.x - x) ? c : best), null)
 }
 
-/** Parameters a modulator's destination names ('CUTOFF' -> the CUTOFF cell). */
-export const isModulated = (slot: ModSlot, label: string): boolean => slot.dest != null && slot.dest === label
+/** Values of a modulator that MOD RATE scales: its times (manual: "time related parameters"). */
+const RATE_LABELS = ['ATK', 'HOLD', 'DEC', 'REL', 'BODY', 'FREQ']
 
-/** Modulators whose destination is a parameter's label. */
-export const modulatorsOf = (page: InstrumentPage, label: string): ModSlot[] => page.slots.filter((slot) => isModulated(slot, label))
+/** What a modulator drives: parameters of the Instrument view, or values of the next modulator. */
+export interface ModTarget {
+  screen: InstrumentScreen
+  /** The slot whose values it drives (Inst. Mods targets). */
+  slot? : number
+  labels: string[]
+}
+
+/** A destination or label without its blanks: the FM synth's destination 'MOD 1' is its MOD1 row. */
+const compact = (name: string): string => name.replace(/\s+/g, '')
+
+/**
+ * What a modulator's destination names: an Instrument view parameter ('CUTOFF', 'MOD 1'), or
+ * with MOD AMT / RATE / BOTH the amount or times of the next slot (1 drives 2, 4 drives 1).
+ * Null when OFF.
+ */
+export function modTarget(slot: ModSlot): ModTarget | null {
+  if (!slot.dest) return null
+  // MOD BINV is on the device (fw 6.5, song UNICORN) but not in the manual: taken as BOTH (inverted), not verified.
+  const onMod = /^MOD ?(AMT|RATE|BOTH|BINV)$/.exec(slot.dest)
+  if (!onMod) return {
+    screen: 'inst',
+    labels: [slot.dest]
+  }
+  return {
+    screen: 'mods',
+    slot  : (slot.slot % 4) + 1,
+    labels: [...(onMod[1] === 'RATE' ? [] : ['AMT']), ...(onMod[1] === 'AMT' ? [] : RATE_LABELS)]
+  }
+}
+
+/** True when a modulator drives a value with this label (on `screen`, and of slot `of` there). */
+export function isModulated(slot: ModSlot, label: string, screen: InstrumentScreen = 'inst', of?: number): boolean {
+  const target = modTarget(slot)
+  if (!target || target.screen !== screen || (screen === 'mods' && target.slot !== of)) return false
+  return target.labels.some((name) => compact(name) === compact(label))
+}
+
+/** Modulators that drive a value: an Instrument view parameter by its label, or a value of slot `of` on the Inst. Mods view. */
+export const modulatorsOf = (page: InstrumentPage, label: string, screen: InstrumentScreen = 'inst', of?: number): ModSlot[] =>
+  page.slots.filter((slot) => isModulated(slot, label, screen, of))

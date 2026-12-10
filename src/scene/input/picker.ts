@@ -5,6 +5,7 @@
 import { Matrix4, type Object3D, type PerspectiveCamera, type Ray, Raycaster, Vector2, type Vector3 } from 'three'
 import type { TrackToggle } from '../../model/live'
 import type { Selection } from '../../model/selection'
+import type { BoardAction } from '../board/boardPaint'
 import { isTitlePlace, placeAt } from '../instrumentFace'
 import {
   CHAR_W,
@@ -28,8 +29,12 @@ const MIN_WALL_ALPHA         = 0.35
 const MIN_PANEL_ALPHA        = 0.5
 const MIN_BUTTON_FRONT_ALPHA = 0.5
 
-/** A button of the scene: a track's mute or solo, the fold button of a part of its wall, or the tab that turns a panel over. */
+/**
+ * A button of the scene: a track's mute or solo, the fold button of a part of its wall, the tab
+ * that turns a panel over, or a button of the M8 screen board.
+ */
 export type SceneButton =
+  | { kind: 'board'; action: BoardAction }
   | { track: number; kind: TrackToggle }
   | { track: number; kind: 'fold'; section: FoldSection }
   | { track: number; kind: 'cols' }
@@ -53,6 +58,15 @@ export class ScenePicker {
     const pointer = new Vector2(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
     this.raycaster.setFromCamera(pointer, this.camera)
     return this.raycaster.ray
+  }
+
+  /** Where the pointer meets the plane z = 0 of an object, in its coordinates (null when it does not). */
+  planePoint(object: Object3D, clientX: number, clientY: number): { x: number; y: number } | null {
+    const hit = this.hitPlane(object, this.rayAt(clientX, clientY))
+    return hit ? {
+      x: hit.point.x,
+      y: hit.point.y
+    } : null
   }
 
   /** Where the ray meets the plane z = 0 of an object, in its coordinates, and how far from the camera. */

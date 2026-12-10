@@ -2,6 +2,7 @@
 // another song is loaded, and edits made on the device folded back into the model.
 
 import { getSemanticContext, type M8Screen, type M8State, SCREEN_MARGIN } from '@yam8d/m8-sdk'
+import { selectionSize } from '../../model/deviceScreen'
 import type { DeviceEdit } from '../../model/live'
 import { rememberedChordBanks } from '../../model/music/hypersynthChord'
 import { type SongModel, TRACKS } from '../../model/song'
@@ -33,6 +34,12 @@ export interface DeviceFocus {
   cursor    : { x: number; y: number } | null
   /** Phrase view: its '<' marks (its chain position, and the chain row playing when another); empty elsewhere. */
   chainMarks: number[]
+  /**
+   * In the M8's selection mode (Shift+Option), the block selected: its columns from screen x
+   * `left` (the margin left out, as `cursor`) to before `right`, its `rows` rows from the cursor's
+   * (the block's top-left cell, which `row` and `column` describe). Null out of selection mode.
+   */
+  block     : { left: number; right: number; rows: number } | null
 }
 
 export function deviceFocus(state: M8State, screen: M8Screen): DeviceFocus | null {
@@ -48,7 +55,19 @@ export function deviceFocus(state: M8State, screen: M8Screen): DeviceFocus | nul
       x: state.cursorPos.x - SCREEN_MARGIN,
       y: state.cursorPos.y
     } : null,
-    chainMarks: readChainMarks(view)
+    chainMarks: readChainMarks(view),
+    block     : focusBlock(state)
+  }
+}
+
+function focusBlock(state: M8State): DeviceFocus['block'] {
+  if (!state.selectionMode || !state.cursorRect || !state.cursorPos) return null
+  const { width, height } = selectionSize(state.cursorRect)
+  const left              = state.cursorPos.x - SCREEN_MARGIN
+  return {
+    left,
+    right: left + width,
+    rows : height
   }
 }
 

@@ -24,6 +24,7 @@ import { DeviceTasks } from './deviceTasks'
 import { dumpScreen } from './diagnostics'
 import { bindKeyboard, type KeyCommands } from './keyboard'
 import { LiveSync } from './liveSync'
+import { Metronome } from './metronome'
 import { PlaybackFeed } from './playbackFeed'
 import { preferences } from './preferences'
 import { Screensaver } from './screensaver'
@@ -49,6 +50,7 @@ export class ExplorerApp {
   private readonly link        : DeviceLink
   private readonly toggles     : ViewToggles
   private readonly screensaver : Screensaver
+  private readonly metronome   : Metronome
 
   /** Shows the HUD at once, and the 3D view once the text font is loaded. */
   static async start(root: HTMLElement): Promise<ExplorerApp> {
@@ -64,18 +66,27 @@ export class ExplorerApp {
   }
 
   private constructor(hud: Hud, world: World, theme: ThemeColorsSource, model: SongModel) {
-    this.hud           = hud
-    this.world         = world
-    this.theme         = theme
-    this.toggles       = new ViewToggles(world, hud)
-    const { session }  = this
-    hud.onInfoPinned   = (pinned) => preferences.infoPinned.set(pinned)
-    hud.onDebugExport  = () => void this.exportDebugLog()
-    hud.onTopBarResize = (bottom) => world.setTopInset(bottom)
-    hud.onCoveredAreas = (areas) => world.setCoveredAreas(areas)
-    world.coverage     = () => hud.coveredAreas()
-    hud.onWallDegrees  = (degrees) => this.toggles.setWallDegrees(degrees)
-    world.onFolds      = () => this.showFolds()
+    this.hud            = hud
+    this.world          = world
+    this.theme          = theme
+    this.toggles        = new ViewToggles(world, hud)
+    const { session }   = this
+    hud.onInfoPinned    = (pinned) => preferences.infoPinned.set(pinned)
+    hud.onDebugExport   = () => void this.exportDebugLog()
+    hud.onTopBarResize  = (bottom) => world.setTopInset(bottom)
+    hud.onCoveredAreas  = (areas) => world.setCoveredAreas(areas)
+    world.coverage      = () => hud.coveredAreas()
+    hud.onWallDegrees   = (degrees) => this.toggles.setWallDegrees(degrees)
+    world.onFolds       = () => this.showFolds()
+    this.metronome      = new Metronome(
+      () => world.deviceGroove,
+      () => (this.playback.tracker.playing ? this.playback.tracker.bpm : (this.song.model.tempo ?? null)),
+      () => world.invalidate(),
+    )
+    world.metronome     = () => this.metronome.state()
+    world.onBoardAction = (action) => {
+      if (action.kind === 'metronome') this.metronome.toggle()
+    }
     world.setTopInset(hud.topBarBottom())
     world.setCoveredAreas(hud.coveredAreas())
     this.song              = new ShownSong(model, world, hud, theme)

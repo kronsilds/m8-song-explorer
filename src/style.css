@@ -399,6 +399,8 @@ body,
 
 .info-body {
   flex: 1;
+  /* Never shorter than the tab beside it: it fills the row, which is as tall as the taller of the two. */
+  align-self: stretch;
   min-width: 0;
   overflow: auto;
   padding: 14px 16px 16px;

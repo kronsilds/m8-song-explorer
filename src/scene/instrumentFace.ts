@@ -1,12 +1,13 @@
 // The instrument face of a panel, laid out in character cells. It is as tall as a table panel
 // and two panel columns wide: on the left the Instrument view's rows as the device places them
 // (so every value sits where the M8 cursor would be), a bar after each level and a mark under
-// the parameters a modulator drives; on the right the four modulators as on the Inst. Mods
+// the parameters a modulator drives (FM's MOD1-4 too, and the values of the next modulator for
+// MOD AMT / RATE / BOTH); on the right the four modulators as on the Inst. Mods
 // view (MOD1 / MOD2 on the left, MOD3 / MOD4 on the right), each card with its type, the shape
 // of its envelope or LFO, its destination and its values. Pure layout; trackView draws it.
 
 import { hex2 } from '../model/hex'
-import { type InstrumentCell, type InstrumentPage, instrumentPage, type ModSlot } from '../model/instrumentPage'
+import { type InstrumentCell, type InstrumentPage, instrumentPage, type ModSlot, modulatorsOf } from '../model/instrumentPage'
 import { modShape, type Point } from '../model/modShapes'
 import type { Instrument } from '../model/song'
 
@@ -30,8 +31,6 @@ export const FACE_CHARS     = MODS_X + 2 * MOD_CARD_CHARS + MOD_CARD_GAP
 const MOD_LABEL_CHARS       = 5
 /** The mixer column's labels start here; left bars stop a blank before. */
 const MIXER_X               = 18
-/** Characters of each number of an FM operator's LEV/FB ('80/00'). */
-const PAIR_DIGITS           = 2
 /** Bars shorter than this are not drawn. */
 const MIN_BAR_CHARS         = 2
 
@@ -66,6 +65,15 @@ export interface FaceBar {
   tint   : number | null
 }
 
+/** A modulator's underline under a value without a bar (a bar carries its own, see FaceBar.slots). */
+export interface FaceMark {
+  col  : number
+  row  : number
+  width: number
+  /** Slots (1-4) that drive the value. */
+  slots: number[]
+}
+
 export interface ModCard {
   slot  : ModSlot
   col   : number
@@ -83,6 +91,7 @@ export interface InstrumentFace {
   lines : TextRun[][]
   places: FacePlace[]
   bars  : FaceBar[]
+  marks : FaceMark[]
   cards : ModCard[]
 }
 
@@ -124,22 +133,27 @@ class FaceText {
   }
 }
 
-/** Colour roles of a device line: labels, then each value over them (options dimmer after their number). */
+/**
+ * Colour roles of a device line: labels, then each value over them (options dimmer after their
+ * number). A field of several cursor stops is a value as a whole ('.' and '/' between its parts too).
+ */
 function lineRoles(text: string, cells: InstrumentCell[]): TextRole[] {
-  const roles: TextRole[] = Array.from(text, (char) => (char === ' ' ? 'empty' : 'label'))
+  const roles : TextRole[] = Array.from(text, (char) => (char === ' ' ? 'empty' : 'label'))
+  const paint = (x: number, value: string, role: (i: number) => TextRole) => {
+    for (let i = 0; i < value.length && x + i < roles.length; i += 1) if (value[i] !== ' ') roles[x + i] = role(i)
+  }
+  for (const cell of cells) if (cell.field) paint(cell.field.x, cell.field.text, () => 'value')
   for (const cell of cells) {
     const empty = /^[-:]+$/.test(cell.text)
-    for (let i = 0; i < cell.text.length && cell.x + i < roles.length; i += 1) {
-      // The feedback of an FM LEV/FB ('80/00') has the colour of its meter.
-      roles[cell.x + i] = empty ? 'empty' : cell.shape === 'option' && i >= 2 ? 'option' : cell.operator && cell.text[2] === '/' && i >= 3 ? 'title' : 'value'
-    }
+    // The feedback of an FM LEV/FB ('80/00') has the colour of its meter.
+    paint(cell.x, cell.text, (i) => (empty ? 'empty' : cell.shape === 'option' && i >= 2 ? 'option' : cell.part === 'FB' ? 'title' : 'value'))
   }
   return roles
 }
 
 /** The title row: 'I01 GRAYSATURN' on the left, the type on the right of the Instrument view part. */
 function titleRow(instrument: Instrument, page: InstrumentPage, text: FaceText, places: FacePlace[]): void {
-  const nameCell = page.cells.find((cell) => cell.label === 'NAME')
+  const letters  = page.cells.filter((cell) => cell.label === 'NAME')
   const typeCell = page.cells.find((cell) => cell.label === 'TYPE')
   const name     = (instrument.name ?? '').padEnd(12, '-').slice(0, 12)
   const type     = (instrument.type ?? typeCell?.text ?? '?').slice(0, 14)
@@ -147,11 +161,12 @@ function titleRow(instrument: Instrument, page: InstrumentPage, text: FaceText, 
   text.put(0, 0, `I${hex2(instrument.id)} `, 'title')
   text.put(0, 4, name, instrument.name ? 'value' : 'empty')
   text.put(0, typeCol, type, 'label')
-  if (nameCell) places.push({
-    cell  : nameCell,
-    col   : 4,
+  // The name moves the M8 cursor one letter at a time: each letter is a place of its own.
+  for (const letter of letters) places.push({
+    cell  : letter,
+    col   : 4 + letter.x - (letter.field?.x ?? letter.x),
     row   : 0,
-    width : 12,
+    width : letter.width,
     height: 1
   })
   if (typeCell) places.push({
@@ -163,31 +178,29 @@ function titleRow(instrument: Instrument, page: InstrumentPage, text: FaceText, 
   })
 }
 
-/** Bars of the level values on one device line. */
-function barsOf(cells: InstrumentCell[], row: number, page: InstrumentPage): FaceBar[] {
-  const bars: FaceBar[] = []
+/** Slots that drive an Instrument view value (a feedback is not a destination of its own). */
+const slotsOf = (page: InstrumentPage, cell: InstrumentCell): number[] => (cell.part === 'FB' ? [] : modulatorsOf(page, cell.label).map((slot) => slot.slot))
+
+/** Bars of the level values on one device line, and marks under the driven values that have none. */
+function barsOf(cells: InstrumentCell[], row: number, page: InstrumentPage, marks: FaceMark[]): FaceBar[] {
+  const bars : FaceBar[] = []
+  const mark = (cell: InstrumentCell, slots: number[]) => {
+    // A field of several stops is marked once, under the whole field.
+    if (slots.length && (!cell.field || cell.x === cell.field.x)) marks.push({
+      col  : cell.field?.x ?? cell.x,
+      row,
+      width: Math.min(cell.field?.text.length ?? cell.width, INST_CHARS - cell.x),
+      slots
+    })
+  }
   for (const cell of cells) {
-    if ((cell.shape !== 'level' && cell.shape !== 'bipolar') || cell.value == null) continue
-    const slots = page.slots.filter((slot) => slot.dest != null && slot.dest === cell.label).map((slot) => slot.slot)
+    const slots = slotsOf(page, cell)
+    if ((cell.shape !== 'level' && cell.shape !== 'bipolar') || cell.value == null) {
+      mark(cell, slots)
+      continue
+    }
     if (cell.operator) {
-      // LEV/FB '80/00' is two values: a meter under each number, the feedback's in the accent colour.
-      const pair = /^([0-9A-F]{2})\/([0-9A-F]{2})$/.exec(cell.text)
-      if (pair) {
-        for (const [i, digits] of [pair[1], pair[2]].entries()) {
-          bars.push({
-            col    : cell.x + i * (PAIR_DIGITS + 1),
-            row,
-            width  : PAIR_DIGITS,
-            level  : Number.parseInt(digits, 16) / 0xff,
-            bipolar: false,
-            under  : true,
-            second : i === 1,
-            slots  : i === 0 ? slots : [],
-            tint   : null
-          })
-        }
-        continue
-      }
+      // A meter under the number (LEV/FB: under each, the feedback's in the accent colour).
       bars.push({
         col    : cell.x,
         row,
@@ -195,7 +208,7 @@ function barsOf(cells: InstrumentCell[], row: number, page: InstrumentPage): Fac
         level  : cell.value / 0xff,
         bipolar: false,
         under  : true,
-        second : false,
+        second : cell.part === 'FB',
         slots,
         tint   : null
       })
@@ -203,7 +216,10 @@ function barsOf(cells: InstrumentCell[], row: number, page: InstrumentPage): Fac
     }
     const col = cell.x + cell.width + 1
     const end = cell.x < MIXER_X ? MIXER_X - 1 : INST_CHARS
-    if (end - col < MIN_BAR_CHARS) continue
+    if (end - col < MIN_BAR_CHARS) {
+      mark(cell, slots)
+      continue
+    }
     bars.push({
       col,
       row,
@@ -227,7 +243,7 @@ const modValueText = (cell: InstrumentCell): string => (cell.shape === 'option' 
  * the curve, the destination, then its values (AMT, ATK...) with a small bar after each level.
  * Every value is placed on its card; the curve stands for the slot's MODn cell.
  */
-function modCards(page: InstrumentPage, text: FaceText, places: FacePlace[], bars: FaceBar[]): ModCard[] {
+function modCards(page: InstrumentPage, text: FaceText, places: FacePlace[], bars: FaceBar[], marks: FaceMark[]): ModCard[] {
   const cards = page.slots.map((slot): ModCard => ({
     slot,
     col   : MODS_X + (slot.slot > 2 ? MOD_CARD_CHARS + MOD_CARD_GAP : 0),
@@ -265,6 +281,14 @@ function modCards(page: InstrumentPage, text: FaceText, places: FacePlace[], bar
       text.put(at, col, cell.label.slice(0, MOD_LABEL_CHARS - 1), active ? 'label' : 'empty')
       text.put(at, col + MOD_LABEL_CHARS, value, active ? 'value' : 'empty')
       place(cell, at, col + MOD_LABEL_CHARS, MOD_CARD_CHARS - MOD_LABEL_CHARS)
+      // The previous slot drives it with MOD AMT / RATE / BOTH: underlined in that slot's colour.
+      const drivers = modulatorsOf(page, cell.label, 'mods', slot.slot).map((driver) => driver.slot)
+      if (drivers.length) marks.push({
+        col  : col + MOD_LABEL_CHARS,
+        row  : at,
+        width: value.length,
+        slots: drivers
+      })
       const barCol = col + MOD_LABEL_CHARS + value.length + 1
       const width  = col + MOD_CARD_CHARS - barCol
       if (cell.shape === 'level' && cell.value != null && width >= MIN_BAR_CHARS) bars.push({
@@ -289,6 +313,7 @@ export function layoutInstrumentFace(instrument: Instrument): InstrumentFace {
   const text   = new FaceText(FACE_ROWS)
   const places : FacePlace[] = []
   const bars   : FaceBar[] = []
+  const marks  : FaceMark[] = []
   const stored = instrument.lines.map((line) => line.toUpperCase())
   titleRow(instrument, page, text, places)
 
@@ -315,7 +340,7 @@ export function layoutInstrumentFace(instrument: Instrument): InstrumentFace {
     if (row >= FACE_ROWS) break
     const cells = page.cells.filter((cell) => cell.line === line)
     text.put(row, 0, stored[line].slice(0, INST_CHARS), lineRoles(stored[line], cells))
-    bars.push(...barsOf(cells, row, page))
+    bars.push(...barsOf(cells, row, page, marks))
     for (const cell of cells) places.push({
       cell,
       col   : cell.x,
@@ -326,7 +351,7 @@ export function layoutInstrumentFace(instrument: Instrument): InstrumentFace {
   }
 
   let cards: ModCard[] = []
-  if (page.slots.length) cards = modCards(page, text, places, bars)
+  if (page.slots.length) cards = modCards(page, text, places, bars, marks)
   else ['MODULATORS', 'NOT READ:', 'EXPLORE AGAIN'].forEach((line, i) => {
     text.put(i, MODS_X, line, 'empty')
   })
@@ -335,6 +360,7 @@ export function layoutInstrumentFace(instrument: Instrument): InstrumentFace {
     lines: text.lines(),
     places,
     bars,
+    marks,
     cards
   }
 }

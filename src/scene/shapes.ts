@@ -1,8 +1,9 @@
-// Small drawing helpers shared by the scene: batched rectangles, line segments, easing, and
+// Small drawing helpers shared by the scene: batched rectangles and discs, line segments, easing, and
 // the curve of a link from a step cell to a panel.
 
 import {
   BufferGeometry,
+  CircleGeometry,
   Color,
   DoubleSide,
   Float32BufferAttribute,
@@ -46,6 +47,38 @@ export function rectangles(rects: ColoredRect[], opacity: number): InstancedMesh
     mesh.setColorAt(i, color.set(rect.color))
   })
   mesh.count         = rects.length
+  mesh.frustumCulled = false
+  return mesh
+}
+
+/** A coloured disc around its centre (x, y). */
+export interface ColoredDisc {
+  x     : number
+  y     : number
+  radius: number
+  z?    : number
+  color : string
+}
+
+const UNIT_DISC = new CircleGeometry(1, 24)
+
+/** Many discs in one draw call. */
+export function discs(items: ColoredDisc[], opacity: number): InstancedMesh {
+  const material = new MeshBasicMaterial({
+    transparent: true,
+    opacity,
+    depthWrite : false,
+    side       : DoubleSide
+  })
+  const mesh     = new InstancedMesh(UNIT_DISC, material, Math.max(1, items.length))
+  const matrix   = new Matrix4()
+  const color    = new Color()
+  items.forEach((disc, i) => {
+    matrix.makeScale(disc.radius, disc.radius, 1).setPosition(disc.x, disc.y, disc.z ?? 0)
+    mesh.setMatrixAt(i, matrix)
+    mesh.setColorAt(i, color.set(disc.color))
+  })
+  mesh.count         = items.length
   mesh.frustumCulled = false
   return mesh
 }

@@ -1,6 +1,7 @@
 // What the 3D view marks: the selection (its cell and the rows it covers), the cell under the
-// pointer, every place the M8 cursor is (pulsing), and the selection's links drawn thick. Also
-// tells the sticky layout which panels matter now.
+// pointer, every place the M8 cursor is (pulsing), the block the M8 selects (Shift+Option) in
+// each place it is, and the selection's links drawn thick. Also tells the sticky layout which
+// panels matter now.
 
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/addons/lines/LineSegments2.js'
@@ -12,9 +13,11 @@ import type { Link } from '../layout'
 import { linkCurve } from '../shapes'
 import type { TrackPlacement } from '../track/placement'
 import type { WallFolds } from '../track/wallFolds'
-import { CellMarker } from './cellMarker'
+import { CellMarker, type CellRect } from './cellMarker'
 
 const MAX_DEVICE_MARKERS = 64
+/** Cells of an M8 selection block marked at most (a block in every place of a much used phrase). */
+const MAX_BLOCK_CELLS    = 4096
 
 export class Highlights {
   /** The cell under the pointer. */
@@ -24,6 +27,9 @@ export class Highlights {
   private readonly selectionMarks = [new CellMarker(), new CellMarker(), new CellMarker()]
   private readonly hoverMark      = new CellMarker()
   private readonly deviceMarks    : CellMarker[] = []
+  /** The cells of the block the M8 selects, in every place it is. */
+  private block                   : Selection[] = []
+  private readonly blockMarks     : CellMarker[] = []
   /** The selection's links, drawn thick. */
   private links                   : LineSegments2 | null = null
   private readonly linkMaterial   = new LineMaterial({
@@ -53,10 +59,15 @@ export class Highlights {
     this.places = places.slice(0, MAX_DEVICE_MARKERS)
   }
 
+  set deviceBlock(cells: readonly Selection[]) {
+    this.block = cells.slice(0, MAX_BLOCK_CELLS)
+  }
+
   /** The places marked are the same places in a new layout (see SongLayout.resolve). */
   resolve(resolve: (selection: Selection) => Selection | null): void {
     this.hovered = this.hovered && resolve(this.hovered)
     this.places  = this.places.flatMap((place) => resolve(place) ?? [])
+    this.block   = this.block.flatMap((place) => resolve(place) ?? [])
   }
 
   applyPalette(palette: Palette): void {
@@ -94,7 +105,40 @@ export class Highlights {
       else this.deviceMarks[i].hide()
     })
     for (let i = this.places.length; i < this.deviceMarks.length; i += 1) this.deviceMarks[i].hide()
+    this.markBlock(palette)
     this.refreshLinks(selection)
+  }
+
+  /** The M8's selection block: one rectangle per place it is (and per group its cells are drawn in), in the theme's selection colour. */
+  private markBlock(palette: Palette): void {
+    const unions = new Map<string, CellRect>()
+    for (const cell of this.block) {
+      const rect = this.placement.rectsOf(cell).at(-1)
+      if (!rect) continue
+      const key  = `${blockKey(cell)}:${rect.parent.id}`
+      const seen = unions.get(key)
+      if (!seen) {
+        unions.set(key, { ...rect })
+        continue
+      }
+      const left   = Math.min(seen.x, rect.x)
+      const right  = Math.max(seen.x + seen.w, rect.x + rect.w)
+      const top    = Math.max(seen.y, rect.y)
+      const bottom = Math.min(seen.y - seen.h, rect.y - rect.h)
+      unions.set(key, {
+        parent: seen.parent,
+        x     : left,
+        y     : top,
+        w     : right - left,
+        h     : top - bottom
+      })
+    }
+    const rects = [...unions.values()].slice(0, MAX_DEVICE_MARKERS)
+    rects.forEach((rect, i) => {
+      this.blockMarks[i] ??= new CellMarker()
+      this.blockMarks[i].show(rect, palette.theme.selection, 0.16, 0.9)
+    })
+    for (let i = rects.length; i < this.blockMarks.length; i += 1) this.blockMarks[i].hide()
   }
 
   /** The M8 cursor's places pulse; true while there are any. */
@@ -184,5 +228,19 @@ export class Highlights {
       if (place.kind === 'table') panel.selectedRow = Math.max(panel.selectedRow ?? 0, place.row)
     }
     if (selection?.kind === 'step') for (const link of this.selectionLinks(selection)) link.panel.linked = true
+  }
+}
+
+/** The cells of a block that make one rectangle: those of one phrase or table where it is, of one track's chains. */
+function blockKey(cell: Selection): string {
+  switch (cell.kind) {
+    case 'step':
+      return `step:${cell.instance.key}`
+    case 'chain':
+      return cell.view === 'song' ? `song:${cell.instance.track}` : `chain:${cell.instance.track}:${cell.instance.songRow}`
+    case 'table':
+      return `table:${cell.track}:${cell.table}`
+    default:
+      return `${cell.kind}:${cell.track}:${cell.table}`
   }
 }

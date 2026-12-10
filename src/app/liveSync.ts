@@ -1,11 +1,13 @@
 // What the M8 shows now, folded into the explorer: the place under its cursor is marked (and, on
-// request, followed by the view or selected), edits made on the device reach the model and the
-// scene, another song loaded on it pauses all that, and a song explored before is recalled from
-// the browser. The M8 is read after its events (see SyncScheduler).
+// request, followed by the view or selected), a view the song has no place for shows as the M8
+// screen board (on the same request), edits made on the device reach the model and the scene,
+// another song loaded on it pauses all that, and a song explored before is recalled from the
+// browser. The M8 is read after its events (see SyncScheduler).
 
-import { type M8Client, type M8Screen, observeThemeColors } from '@yam8d/m8-sdk'
+import { type M8Client, type M8Screen, type M8State, observeThemeColors } from '@yam8d/m8-sdk'
 import { absorbEdit, deviceFocus, isOtherSong, matchesSong } from '../m8/screen/liveScreen'
 import { viewOf } from '../m8/screen/screenReader'
+import { screenShot, wantsScreenBoard } from '../m8/screen/screenShot'
 import { debugLog } from '../model/debugLog'
 import { type Selection, sameSelection } from '../model/selection'
 import { rememberedSongs, rememberSong, saveModel } from '../model/storage'
@@ -78,8 +80,10 @@ export class LiveSync {
   deviceGone(): void {
     this.deviceView = null
     this.world.setDeviceInstrument(null)
+    this.world.setDeviceScreen(null)
     this.playback.tracker.transportReset('device-down')
     this.world.setDevicePlaces([])
+    this.world.setDeviceBlock([])
   }
 
   /** Follow M8 on or off. */
@@ -115,7 +119,11 @@ export class LiveSync {
   private async sync(kind: SyncKind): Promise<void> {
     const { session, song, world, cursor, playback } = this
     const client                                     = session.client
-    if (!client?.isConnected || session.task) return
+    if (!client?.isConnected || session.task) {
+      // A task walks the M8 through its views: the board waits until it is done.
+      if (session.task) world.setDeviceScreen(null)
+      return
+    }
     const settled = kind === 'settled'
     try {
       const [state, screen] = await Promise.all([client.fetchState(), client.getScreen()])
@@ -131,7 +139,9 @@ export class LiveSync {
       }
       if (session.otherSongLoaded) {
         world.setDevicePlaces([])
+        world.setDeviceBlock([])
         world.setDeviceInstrument(null)
+        world.setDeviceScreen(null)
         return
       }
       this.absorbEdits(screen, settled)
@@ -141,6 +151,8 @@ export class LiveSync {
       world.setDeviceInstrument(focus && (focus.view === 'inst' || focus.view === 'instmods') ? focus.id : null)
       const places                  = focus ? cursor.placesOf(song.context, world.layout?.tracks ?? [], focus) : []
       world.setDevicePlaces(places)
+      world.setDeviceBlock(focus ? cursor.blockOf(song.context, places, focus) : [])
+      await this.showScreen(state, screen, places.length)
       // Choosing the place can move the context to the track or song row the M8 went to.
       const followed                = cursor.preferred(places)
       playback.tracker.context      = cursor.songContext
@@ -150,6 +162,25 @@ export class LiveSync {
       // The next event tries again.
       debugLog.problem('sync', messageOf(error))
     }
+  }
+
+  /**
+   * The M8 screen board: shown, with the screen in its colours, while Follow M8 or Auto select is
+   * on and the M8 is on a view the song has no place for; hidden otherwise.
+   */
+  private async showScreen(state: M8State, screen: M8Screen, places: number): Promise<void> {
+    const { world, session } = this
+    const view               = viewOf(screen)
+    if (!wantsScreenBoard(this.following || this.autoSelect, view.kind, places)) {
+      world.setDeviceScreen(null)
+      return
+    }
+    if (!world.deviceScreenShown) debugLog.event('screen-board', {
+      view : view.kind,
+      title: view.title
+    })
+    const cells = (await session.port?.getScreenCells().catch(() => null)) ?? null
+    world.setDeviceScreen(screenShot(state, screen, cells, this.song.model))
   }
 
   /**

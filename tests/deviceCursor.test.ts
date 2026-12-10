@@ -50,7 +50,8 @@ const focus    = (view: DeviceFocus['view'], id: number | null, row: number, col
   row,
   column,
   cursor: null,
-  chainMarks
+  chainMarks,
+  block : null
 })
 
 describe('the chain position of a Phrase view', () => {
@@ -243,5 +244,50 @@ describe('the M8 cursor on a phrase played more than once in its chain', () => {
         chainRow: 0
       }
     })
+  })
+})
+
+describe('the block the M8 selects (Shift+Option)', () => {
+  const layout = new SongLayout(buildSongContext(song))
+  const block  = (at: DeviceFocus, left: number, right: number, rows: number): Selection[] => {
+    const cursor = new DeviceCursor()
+    const within = {
+      ...at,
+      block: {
+        left,
+        right,
+        rows
+      }
+    }
+    return cursor.blockOf(layout.song, cursor.placesOf(layout.song, layout.tracks, within), within)
+  }
+
+  test('on a Phrase view, covers its steps and columns in every place the phrase plays', () => {
+    // Phrase 06 plays four times (chain 00 on two song rows, chains 01 and 02). Notes and velocities (x 2 and 6) of steps 4 to 6.
+    const cells = block(focus('phrase', 6, 4, 'note'), 2, 8, 3)
+    expect(cells.length).toBe(4 * 3 * 2)
+    const first = cells.filter((cell) => cell.kind === 'step' && cell.instance.key === (cells[0] as { instance: { key: string } }).instance.key)
+    expect(first.map((cell) => (cell.kind === 'step' ? `${cell.step}${cell.column}` : ''))).toEqual(['4note', '4vel', '5note', '5vel', '6note', '6vel'])
+    // It stops at the phrase's last step.
+    expect(block(focus('phrase', 6, 14, 'note'), 2, 5, 4).length).toBe(4 * 2)
+  })
+
+  test('on a Song view, covers the chains of the tracks and rows it spans', () => {
+    // Tracks 1 and 2 (x 3 and 6), song rows 0 and 1: track 2 has no chain on row 1.
+    const cells = block(focus('song', null, 0, 'track1'), 3, 8, 2)
+    expect(cells.map((cell) => (cell.kind === 'chain' ? [cell.instance.songRow, cell.instance.track, cell.view] : null))).toEqual([
+      [0, 0, 'song'],
+      [0, 1, 'song'],
+      [1, 0, 'song']
+    ])
+  })
+
+  test('on a Chain view, covers its rows in the song cell; out of selection mode, nothing', () => {
+    const cursor = new DeviceCursor()
+    cursor.placesOf(layout.song, layout.tracks, focus('song', null, 0, 'track1'))
+    const cells  = block(focus('chain', 0, 1, 'phrase'), 2, 7, 2)
+    expect(cells.every((cell) => cell.kind === 'chain' && cell.view === 'chain')).toBe(true)
+    expect(new Set(cells.map((cell) => (cell.kind === 'chain' ? cell.instance.chainRow : -1)))).toEqual(new Set([1, 2]))
+    expect(cursor.blockOf(layout.song, [], focus('chain', 0, 1, 'phrase'))).toEqual([])
   })
 })

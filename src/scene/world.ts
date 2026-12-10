@@ -3,8 +3,9 @@
 // walls are unfolded (track/wallFolds) and where the tracks stand (track/placement), the camera's
 // framings (camera/navigator) and moves by hand (camera/handCamera), where headers stick and how
 // far the view goes (camera/stickyHeaders), what is marked (markers/highlights,
-// markers/playbackMarks), which face each panel shows (track/panelFaces) and where the arrow keys
-// go (input/selectionMoves).
+// markers/playbackMarks), which face each panel shows (track/panelFaces), where the arrow keys
+// go (input/selectionMoves) and the M8 screen board for views the song has no place for
+// (deviceBoard).
 
 import {
   BufferGeometry,
@@ -19,19 +20,22 @@ import {
   Scene,
   WebGLRenderer,
 } from 'three'
+import type { DeviceScreenShot, MetronomeState } from '../model/deviceScreen'
 import type { Shot } from '../model/director/shots'
 import { showBackground } from '../model/director/tint'
 import { hex2 } from '../model/hex'
 import type { DeviceEdit, TrackPlayhead, TrackToggle } from '../model/live'
 import type { Palette } from '../model/palette'
 import { type Selection, sameSelection, selectionTrack } from '../model/selection'
-import { TRACKS } from '../model/song'
+import { type Groove, TRACKS } from '../model/song'
 import type { SongContext } from '../model/songContext'
 import { DEFAULT_WALL_DEGREES } from '../model/viewOptions'
+import type { BoardAction, BoardPoint } from './board/boardPaint'
+import { DeviceBoard } from './board/deviceBoard'
 import type { ViewPreset } from './camera/cameraAngles'
 import { HandCamera } from './camera/handCamera'
 import { type CoveredArea, Navigator } from './camera/navigator'
-import { CameraRig, type RigPose } from './camera/rig'
+import { CameraRig, placeCamera, type RigPose } from './camera/rig'
 import { ShotPlayer } from './camera/shotPlayer'
 import { StickyHeaders } from './camera/stickyHeaders'
 import { ViewFocus } from './camera/viewFocus'
@@ -65,6 +69,11 @@ const INTERACTION_MS      = 400
 const BAND_RULE_OPACITY   = 0.9
 /** The hue (degrees) the screensaver tints the background with before the whole picture turns, so that turn gives the background the hue it says. */
 const BACKGROUND_HUE      = 210
+/** Seen further from the side than this, the M8 screen board turns the camera back toward the front this far. */
+const BOARD_MAX_YAW       = MathUtils.degToRad(35)
+const BOARD_MAX_PITCH     = MathUtils.degToRad(30)
+/** Zooming out to fit the board goes by this factor of the distance at a time. */
+const BOARD_ZOOM_STEP     = 1.06
 
 /** How the camera moves when a selection is made. */
 export interface SelectOptions {
@@ -93,6 +102,10 @@ export class World implements PointerTarget {
   onTrackButton     : (track: number, kind: TrackToggle) => void = () => {}
   /** A track unfolded or folded a part of its wall. */
   onFolds           : () => void = () => {}
+  /** A button of the M8 screen board was pressed. */
+  onBoardAction     : (action: BoardAction) => void = () => {}
+  /** The groove metronome, as the board's Groove drawing shows it. */
+  metronome         : () => MetronomeState | null = () => null
   /** Called at the start of every frame with the milliseconds since the last one: the screensaver's director runs here. */
   beforeFrame       : ((ms: number) => void) | null = null
 
@@ -129,6 +142,8 @@ export class World implements PointerTarget {
   /** Columns each track's wall may have, as its header button set them (see SongLayout). */
   private readonly panelColumns : number[] = []
   private bandRules             : LineSegments | null = null
+  /** The M8 screen, while the M8 shows a view the song has no place for (see setDeviceScreen). */
+  private board                 : DeviceBoard | null = null
   private dirty                 = true
   private renderedAt            = 0
   private interactedAt          = 0
@@ -208,6 +223,7 @@ export class World implements PointerTarget {
 
   dispose(): void {
     cancelAnimationFrame(this.animationFrame)
+    this.board?.dispose()
     this.pool.clear()
     for (const view of this.content.trackViews) view.dispose()
     this.renderer.dispose()
@@ -236,6 +252,7 @@ export class World implements PointerTarget {
 
   setPalette(palette: Palette): void {
     this.palette = palette
+    this.board?.setPalette(palette)
     this.applyPalette()
     this.rebuild()
   }
@@ -517,8 +534,9 @@ export class World implements PointerTarget {
       },
       followPlayback: this.navigator.followPlayback
     }
-    // The shots follow the playhead themselves.
+    // The shots follow the playhead themselves, and the M8 screen board leaves.
     this.navigator.followPlayback = false
+    this.board?.hide()
     this.invalidate()
   }
 
@@ -663,6 +681,88 @@ export class World implements PointerTarget {
   }
 
   // ---------------------------------------------------------------------------
+  // M8 screen board
+
+  /**
+   * The M8 shows a view the song has no place for: its screen stands in the view, where the
+   * camera looks as it opens, until this is called with null. While it shows, following
+   * playback does not scroll (the board stays in view). A directed show does not show it.
+   */
+  setDeviceScreen(shot: DeviceScreenShot | null): void {
+    if (!shot || this.show) {
+      if (this.board?.shown) {
+        this.board.hide()
+        this.invalidate()
+      }
+      return
+    }
+    let board = this.board
+    if (!board) {
+      board         = new DeviceBoard(this.palette, () => this.metronome())
+      board.onReady = () => this.invalidate()
+      this.scene.add(board.group)
+      this.board    = board
+    }
+    // A board coming in (new, or back while it faded out) stands where the camera looks now.
+    const opening = !board.shown
+    const changed = board.show(shot)
+    if (opening) board.anchor(this.rig.goal, this.probe.visibleHalfHeight(this.rig.goal.distance), this.camera.aspect)
+    if (opening || changed) this.revealBoard(board)
+    this.invalidate()
+  }
+
+  /**
+   * When the board is out of view, or seen too much from the side (it stands parallel to the
+   * tracks), turns the camera toward the front no further than BOARD_MAX_YAW / PITCH and zooms
+   * out no more than it takes to see it whole. A board in view leaves the camera alone.
+   */
+  private revealBoard(board: DeviceBoard): void {
+    const goal  = this.rig.goal
+    const yaw   = MathUtils.clamp(goal.yaw, -BOARD_MAX_YAW, BOARD_MAX_YAW)
+    const pitch = MathUtils.clamp(goal.pitch, -BOARD_MAX_PITCH, BOARD_MAX_PITCH)
+    const probe = new PerspectiveCamera(this.camera.fov, this.camera.aspect, this.camera.near, this.camera.far)
+    const sees  = (pose: RigPose) => {
+      placeCamera(pose, probe)
+      probe.updateMatrixWorld(true)
+      return board.fitsIn(probe)
+    }
+    if (yaw === goal.yaw && pitch === goal.pitch && sees(goal)) return
+    const pose  = {
+      ...goal,
+      yaw,
+      pitch
+    }
+    while (!sees(pose) && pose.distance < this.rig.maxDistance) pose.distance *= BOARD_ZOOM_STEP
+    goal.yaw      = yaw
+    goal.pitch    = pitch
+    goal.distance = Math.min(pose.distance, this.rig.maxDistance)
+    this.invalidate()
+  }
+
+  /** The M8 screen board shows (or is coming in). */
+  get deviceScreenShown(): boolean {
+    return this.board?.shown ?? false
+  }
+
+  /** The groove the M8 screen board shows, null when it shows none (or is going). */
+  get deviceGroove(): Groove | null {
+    return this.board?.shown ? this.board.groove : null
+  }
+
+  /** Where the pointer is on the board's plane, when the board shows and the pointer is over it. */
+  private boardPoint(clientX: number, clientY: number): BoardPoint | null {
+    const board = this.board
+    if (!board?.shown) return null
+    const point = this.picker.planePoint(board.content, clientX, clientY)
+    return point && board.contains(point) ? point : null
+  }
+
+  pointerAt(clientX: number | null, clientY: number | null): void {
+    const point = clientX == null || clientY == null ? null : this.boardPoint(clientX, clientY)
+    if (this.board?.hoverAt(point)) this.invalidate()
+  }
+
+  // ---------------------------------------------------------------------------
   // Panel faces
 
   /** The instrument the M8 shows (null on any other view); turns over its panels. */
@@ -766,6 +866,12 @@ export class World implements PointerTarget {
     this.refreshMarkers()
   }
 
+  /** The cells of the block the M8 selects (Shift+Option), in every place it is; empty when it selects none. */
+  setDeviceBlock(cells: Selection[]): void {
+    this.highlights.deviceBlock = cells
+    this.refreshMarkers()
+  }
+
   private refreshMarkers(): void {
     this.highlights.refresh(this.focus.selection, this.palette)
     this.invalidate()
@@ -830,11 +936,21 @@ export class World implements PointerTarget {
     this.interactedAt = performance.now()
   }
 
+  /** The board is drawn over the song: what it covers cannot be picked. */
   buttonAt(clientX: number, clientY: number): SceneButton | null {
+    const point = this.boardPoint(clientX, clientY)
+    if (point) {
+      const action = this.board?.actionAt(point) ?? null
+      return action ? {
+        kind: 'board',
+        action
+      } : null
+    }
     return this.picker.pickButton(this.content.trackViews, clientX, clientY)
   }
 
   cellAt(clientX: number, clientY: number): Selection | null {
+    if (this.boardPoint(clientX, clientY)) return null
     const { layout, trackViews } = this.content
     return layout ? this.picker.pickCell(layout, trackViews, clientX, clientY) : null
   }
@@ -848,6 +964,7 @@ export class World implements PointerTarget {
 
   /** A click selects (nothing: clears) and opens the wall of the track pressed until a click goes to another track, unless its buttons keep it open. */
   click(selection: Selection | null, clientX: number, clientY: number): void {
+    if (this.boardPoint(clientX, clientY)) return
     this.select(selection, { reveal: false })
     const track = selection ? selectionTrack(selection) : this.trackAt(clientX, clientY)
     if (track != null) this.navigator.openTrack(track)
@@ -858,7 +975,10 @@ export class World implements PointerTarget {
   }
 
   pressButton(button: SceneButton): void {
-    if (button.kind === 'flip') this.toggleFace(button.track, button.table)
+    if (button.kind === 'board') {
+      this.onBoardAction(button.action)
+      this.invalidate()
+    } else if (button.kind === 'flip') this.toggleFace(button.track, button.table)
     else if (button.kind === 'fold') this.toggleFold(button.track, button.section)
     else if (button.kind === 'cols') this.cycleColumns(button.track)
     else this.onTrackButton(button.track, button.kind)
@@ -899,7 +1019,7 @@ export class World implements PointerTarget {
    */
   private updatePlayheads(dt: number): boolean {
     const playing = this.marks.update(dt, this.rig.current, this.palette)
-    if (playing && this.navigator.followPlayback) this.navigator.aimAtPlayhead()
+    if (playing && this.navigator.followPlayback && !this.board?.shown) this.navigator.aimAtPlayhead()
     return playing
   }
 
@@ -943,6 +1063,13 @@ export class World implements PointerTarget {
     if (this.updateStickyParts(dt, textOn)) busy = true
     if (this.updateWalls(dt)) busy = true
     const playing = this.updatePlayheads(dt)
+    if (this.board) {
+      if (this.board.update(dt)) busy = true
+      if (this.board.gone) {
+        this.board.dispose()
+        this.board = null
+      }
+    }
 
     this.rig.apply(this.camera)
     const camera    = this.rig.current

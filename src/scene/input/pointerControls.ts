@@ -28,6 +28,8 @@ export interface PointerTarget {
   buttonAt(clientX: number, clientY: number): SceneButton | null
   cellAt(clientX: number, clientY: number): Selection | null
   hover(selection: Selection | null): void
+  /** The pointer hovers this position (null: it left the view), before buttonAt and cellAt are asked. */
+  pointerAt(clientX: number | null, clientY: number | null): void
   click(selection: Selection | null, clientX: number, clientY: number): void
   doubleClick(selection: Selection): void
   pressButton(button: SceneButton): void
@@ -103,8 +105,9 @@ export function bindPointerControls(element: HTMLElement, target: PointerTarget)
     if (!pendingHover) {
       requestAnimationFrame(() => {
         if (!pendingHover) return
-        const { x, y }       = pendingHover
-        pendingHover         = null
+        const { x, y } = pendingHover
+        pendingHover   = null
+        target.pointerAt(x, y)
         element.style.cursor = target.buttonAt(x, y) ? 'pointer' : ''
         target.hover(target.cellAt(x, y))
       })
@@ -149,7 +152,10 @@ export function bindPointerControls(element: HTMLElement, target: PointerTarget)
     else target.click(target.cellAt(event.clientX, event.clientY), event.clientX, event.clientY)
   })
 
-  element.addEventListener('pointerleave', () => target.hover(null))
+  element.addEventListener('pointerleave', () => {
+    target.pointerAt(null, null)
+    target.hover(null)
+  })
 
   element.addEventListener('dblclick', (event) => {
     if (target.buttonAt(event.clientX, event.clientY)) return

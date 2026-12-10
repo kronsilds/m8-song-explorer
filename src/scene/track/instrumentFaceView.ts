@@ -25,6 +25,8 @@ const UNDER_TOP          = ROW_H * 0.86
 const UNDER_HEIGHT       = ROW_H * 0.1
 /** A modulator's mark under a bar. */
 const MARK_HEIGHT        = ROW_H * 0.09
+/** A modulator's underline under a value's text. */
+const MARK_TOP           = ROW_H * 0.9
 
 /** Width of the face in scene units, padding included: a table panel and the next column's (a colspan of 2). */
 export const FACE_WIDTH        = PANEL_COL_W + PANEL_CHARS * CHAR_W + 0.9
@@ -165,6 +167,19 @@ export class InstrumentFaceView {
           x,
           y    : top - h - 0.06 - i * (MARK_HEIGHT + 0.04),
           w,
+          h    : MARK_HEIGHT,
+          z    : 0.01,
+          color: this.slotColor(slot)
+        })
+      })
+    }
+    // Under a driven value without a bar (an option, a value too wide for one, a modulator's AMT), one underline per modulator.
+    for (const mark of this.face.marks) {
+      mark.slots.forEach((slot, i) => {
+        rects.push({
+          x    : mark.col * CHAR_W,
+          y    : -mark.row * ROW_H - MARK_TOP - i * (MARK_HEIGHT + 0.04),
+          w    : mark.width * CHAR_W - 0.1,
           h    : MARK_HEIGHT,
           z    : 0.01,
           color: this.slotColor(slot)

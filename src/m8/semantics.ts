@@ -6,7 +6,7 @@ import { getSemanticContext, type M8DescriptionPart, type M8State, SCREEN_MARGIN
 import { COLUMN_X, fxLaneOf, phraseColumnX, tableColumnX } from '../model/columns'
 import type { CellDescription, Fact } from '../model/description'
 import { hex2, hexDigit } from '../model/hex'
-import { cellAt, type InstrumentCell, type InstrumentScreen, instrumentPage, type ModSlot, modulatorsOf, tableTicOf } from '../model/instrumentPage'
+import { cellAt, type InstrumentCell, type InstrumentScreen, instrumentPage, type ModSlot, modTarget, modulatorsOf, tableTicOf } from '../model/instrumentPage'
 import { modSummary } from '../model/modShapes'
 import {
   analyzePhrase,
@@ -457,16 +457,17 @@ function instrumentPath(model: SongModel, id: number, track: number, ...rest: st
   return [`Track ${track + 1}`, `Instrument ${instrumentLabel(model, id)}`, ...rest]
 }
 
-/** What the SDK says about a value of the Instrument or Inst. Mods view, read from the stored screen. */
+/** What the SDK says about a value of the Instrument or Inst. Mods view, read from the stored screen (a part of a field: the whole field). */
 function instrumentParts(stored: string[], screen: InstrumentScreen, cell: InstrumentCell): M8DescriptionPart[] {
+  const field   = cell.field ?? cell
   const lines   = storedScreen(stored)
   const state   = stateWithCursorAt(
     screen === 'inst' ? 'inst' : 'instmods',
     stored[0] ?? '',
     lines,
-    cell.x + SCREEN_MARGIN,
+    field.x + SCREEN_MARGIN,
     TITLE_ROW + cell.line,
-    cell.width,
+    field.text.length,
   )
   const context = getSemanticContext(state, {
     width : SCREEN_WIDTH,
@@ -478,11 +479,22 @@ function instrumentParts(stored: string[], screen: InstrumentScreen, cell: Instr
 
 const slotFact = (slot: ModSlot): Fact => [`MOD${slot.slot}`, modSummary(slot)]
 
+/** A cursor stop's name as a fact label: 'VOICE 3' -> 'Voice 3', 'FB' -> 'Feedback'. */
+function partName(part: string): string {
+  const named: Record<string, string> = {
+    LEV: 'Level',
+    FB : 'Feedback'
+  }
+  return named[part] ?? `${part[0]}${part.slice(1).toLowerCase()}`
+}
+
 function describeInstrumentCell(model: SongModel, selection: InstParamSelection): CellDescription {
   const instrument = model.instruments[selection.instrument]
   const page       = instrument ? instrumentPage(instrument) : null
   const cell       = page ? cellAt(page, selection.screen, selection.line, selection.x) : null
   const label      = cell ? `${cell.label}${cell.operator ? ` ${cell.operator}` : ''}` : '?'
+  // A part of a field (a letter of the name, a chord voice) is titled with the whole field.
+  const value      = cell?.field ? (cell.label === 'NAME' ? cell.field.text.replace(/-+$/, '') || '-' : cell.field.text) : (cell?.text ?? '')
   const facts      : Fact[] = []
   if (!instrument || !page || !cell) {
     return {
@@ -497,21 +509,24 @@ function describeInstrumentCell(model: SongModel, selection: InstParamSelection)
     if (slot) {
       facts.push(slotFact(slot))
       // MOD AMT / RATE / BOTH act on the next slot (4 on 1).
-      if (slot.dest?.startsWith('MOD')) facts.push(['Target modulator', `MOD${(slot.slot % 4) + 1} (${slot.dest})`])
+      const target = modTarget(slot)
+      if (target?.screen === 'mods') facts.push(['Target modulator', `MOD${target.slot} (${slot.dest})`])
+      for (const driver of modulatorsOf(page, cell.label, 'mods', slot.slot)) facts.push(['Modulators', `MOD${driver.slot} · ${modSummary(driver)}`])
     }
     return {
       path : instrumentPath(model, selection.instrument, selection.track, 'Modulators', `MOD${cell.slot ?? '?'}`),
-      title: `${label} · ${cell.text}`,
+      title: `${label} · ${value}`,
       parts: instrumentParts(instrument.mods ?? [], 'mods', cell),
       facts
     }
   }
   if (cell.operator) facts.push(['Operator', cell.operator])
-  if (cell.label === 'CHORD') facts.push(...chordFacts(cell.text))
+  if (cell.part && cell.part !== 'BANK') facts.push([partName(cell.part), cell.text])
+  if (cell.label === 'CHORD') facts.push(...chordFacts(cell.field?.text ?? cell.text))
   for (const slot of modulatorsOf(page, cell.label)) facts.push(['Modulators', `MOD${slot.slot} · ${modSummary(slot)}`])
   return {
     path : instrumentPath(model, selection.instrument, selection.track),
-    title: `${label} · ${cell.text}`,
+    title: `${label} · ${value}`,
     parts: instrumentParts(instrument.lines, 'inst', cell),
     facts
   }

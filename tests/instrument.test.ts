@@ -5,7 +5,7 @@ import { isPage, readInstrument, readInstrumentMods, viewOf } from '../src/m8/sc
 import { describeSelection } from '../src/m8/semantics'
 import { exploreSong } from '../src/m8/tasks/explorer'
 import { demoSong } from '../src/model/demo'
-import { cellAt, instrumentCells, instrumentPage, modCells, modSlots } from '../src/model/instrumentPage'
+import { cellAt, instrumentCells, instrumentPage, modCells, modSlots, modTarget } from '../src/model/instrumentPage'
 import { modShape } from '../src/model/modShapes'
 import { INSTRUMENT_TEMPLATES, instrumentLines, instrumentModsLines, MOD_ROWS, storedScreen } from '../src/model/screens'
 import { usedItems } from '../src/model/song'
@@ -86,14 +86,20 @@ describe('instrument screens', () => {
     expect(find('PAN')?.shape).toBe('bipolar')
     expect(find('ALGO')?.option).toBe('[A>B+C]>D')
     expect(find('RATIO', 'D')).toMatchObject({
-      x   : 26,
-      text: '01.00'
+      x    : 26,
+      text : '01',
+      part : 'COARSE',
+      field: {
+        x   : 26,
+        text: '01.00'
+      }
     })
     expect(find('LEV/FB', 'B')).toMatchObject({
       shape: 'level',
       value: 0x80
     })
     expect(find('SHAPE', 'B')?.text).toBe('W0F')
+    expect(cells.filter((c) => c.label === 'LEV/FB' && c.operator === 'B').map((c) => [c.x, c.part, c.text])).toEqual([[14, 'LEV', '80'], [17, 'FB', '00']])
     expect(find('TBL.TIC')).toMatchObject({
       x   : 21,
       text: '0E'
@@ -116,6 +122,38 @@ describe('instrument screens', () => {
       shape: 'text'
     })
     expect(external.find((c) => c.label === 'INPUT')?.option).toBe('LINE-IN STEREO')
+  })
+
+  test('fields of several cursor stops are a cell per stop, found where the M8 cursor stands', () => {
+    const page  = instrumentPage({
+      id   : 5,
+      name : 'PADS',
+      type : 'HYPERSYN',
+      lines: instrumentLines(5, 'HYPERSYN', 'PADS').map((line) => line.replace('00> 00 00 00 00 00 00', '01> 00 04 07 0B -- --')),
+      mods : []
+    })
+    const chord = page.cells.filter((c) => c.label === 'CHORD')
+    expect(chord.map((c) => [c.x, c.part, c.text])).toEqual([
+      [8, 'BANK', '01'],
+      [12, 'VOICE 1', '00'],
+      [15, 'VOICE 2', '04'],
+      [18, 'VOICE 3', '07'],
+      [21, 'VOICE 4', '0B'],
+      [24, 'VOICE 5', '--'],
+      [27, 'VOICE 6', '--'],
+    ])
+    expect(chord.every((c) => c.shape === 'text' && c.field?.text === '01> 00 04 07 0B -- --')).toBe(true)
+    // The cursor on the third voice is that voice, not the whole chord.
+    expect(cellAt(page, 'inst', chord[0].line, 18)?.part).toBe('VOICE 3')
+    // A name moves one letter at a time.
+    const name = page.cells.filter((c) => c.label === 'NAME')
+    expect(name).toHaveLength(12)
+    expect(name.map((c) => c.text).join('')).toBe('PADS--------')
+    expect(cellAt(page, 'inst', name[0].line, 10)).toMatchObject({
+      text : 'D',
+      width: 1,
+      part : 'LETTER 3'
+    })
   })
 
   test('the four modulators and their slots', () => {
@@ -249,6 +287,73 @@ describe('instrument face', () => {
     const face = layoutInstrumentFace(demoSong().instruments[5])
     expect(face.bars.find((bar) => bar.slots.includes(3))).toBeDefined()
   })
+
+  test('the face marks a name letter, a chord voice and a ratio number as their own places', () => {
+    const face  = layoutInstrumentFace({
+      id   : 4,
+      name : 'GRAYSATURN',
+      type : 'FMSYNTH',
+      lines: FM_SCREEN,
+      mods : MODS_SCREEN
+    })
+    const page  = instrumentPage({
+      id   : 4,
+      name : 'GRAYSATURN',
+      type : 'FMSYNTH',
+      lines: FM_SCREEN,
+      mods : MODS_SCREEN
+    })
+    const third = page.cells.filter((c) => c.label === 'NAME')[2]
+    expect(placeOf(face, 'inst', third.line, third.x)).toMatchObject({
+      col  : 6,
+      row  : 0,
+      width: 1
+    })
+    const fine  = page.cells.find((c) => c.label === 'RATIO' && c.operator === 'B' && c.part === 'FINE')
+    expect(fine && placeOf(face, 'inst', fine.line, fine.x)).toMatchObject({
+      col  : 17,
+      width: 2
+    })
+  })
+
+  test("FM MOD1-4 and a modulator's AMT are marked when a modulator drives them", () => {
+    const mods = instrumentModsLines(4, [{
+      type: '00AHD ENV',
+      rows: [['DEST', '03MOD 1'], ['AMT', 'FF'], ['ATK', '00'], ['HOLD', '00'], ['DEC', '80']]
+    }, {
+      type: '00AHD ENV',
+      rows: [['DEST', '0EMOD AMT'], ['AMT', 'FF'], ['ATK', '00'], ['HOLD', '00'], ['DEC', '80']]
+    }, {
+      type: '03LFO',
+      rows: [['DEST', '00OFF'], ['AMT', 'FF'], ['OSC', '00TRI'], ['TRIG', '00FREE'], ['FREQ', '10']]
+    }])
+    const face = layoutInstrumentFace({
+      id   : 4,
+      name : 'TEST',
+      type : 'FMSYNTH',
+      lines: FM_SCREEN,
+      mods
+    })
+    // MOD1 (row 'MOD1    70') carries slot 1's mark on its bar.
+    const mod1 = face.places.find((p) => p.cell.label === 'MOD1' && p.cell.screen === 'inst')
+    expect(face.bars.find((bar) => bar.row === mod1?.row && !bar.under)?.slots).toEqual([1])
+    // Slot 2 drives MOD AMT of slot 3: its AMT is underlined in slot 2's colour.
+    const amt3 = face.places.find((p) => p.cell.screen === 'mods' && p.cell.slot === 3 && p.cell.label === 'AMT')
+    expect(face.marks.find((mark) => mark.row === amt3?.row && mark.col === amt3?.col)?.slots).toEqual([2])
+    expect(face.marks.some((mark) => mark.slots.includes(1) && mark.row !== mod1?.row)).toBe(false)
+    // MOD BINV (seen on the device, not in the manual) drives the next slot like MOD BOTH.
+    expect(modTarget({
+      slot : 3,
+      kind : 'LFO',
+      type : 'LFO',
+      dest : 'MOD BINV',
+      cells: {}
+    })).toMatchObject({
+      screen: 'mods',
+      slot  : 4,
+      labels: ['AMT', 'ATK', 'HOLD', 'DEC', 'REL', 'BODY', 'FREQ']
+    })
+  })
 })
 
 describe('instrument on the device', () => {
@@ -280,7 +385,8 @@ describe('instrument on the device', () => {
         x: 8,
         y: 3 + 17
       },
-      chainMarks: []
+      chainMarks: [],
+      block     : null
     })
     expect(places.length).toBeGreaterThan(0)
     for (const place of places) expect(place).toMatchObject({
