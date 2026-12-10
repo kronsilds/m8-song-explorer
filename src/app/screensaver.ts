@@ -194,8 +194,10 @@ export class Screensaver {
       debugLog.event('shot', {
         kind   : frame.shot.kind,
         bars   : frame.shot.bars,
+        drop   : frame.shot.drop,
         tracks : frame.shot.tracks.map((track) => track + 1),
         open   : frame.shot.open,
+        fx     : frame.shot.fx,
         face   : frame.shot.face,
         moves  : moving(frame.shot.to, frame.shot.from).join('+'),
         via    : frame.shot.via ? frame.shot.viaAt * frame.shot.bars : null,
@@ -204,6 +206,7 @@ export class Screensaver {
         beat   : Math.round(frame.beat * 100) / 100,
         start  : Math.round(frame.start * 100) / 100,
         end    : frame.end,
+        rows   : playheads.map((head) => head?.row ?? null),
         pulse  : `${frame.pulse.period}/${frame.pulse.offset}`,
         fit    : Math.round(frame.pulse.strength * 100) / 100
       })

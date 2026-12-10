@@ -32,6 +32,8 @@ export class CameraRig {
   readonly goal    = newPose()
   minDistance      = 8
   maxDistance      = 900
+  /** The target may rise over the box's top: the screensaver goes up to the song's title. */
+  free             = false
   /** Allowed target box (y range follows the song). */
   bounds           = {
     minX: -20,
@@ -45,7 +47,7 @@ export class CameraRig {
     goal.yaw               = MathUtils.clamp(goal.yaw, YAW_LIMITS[0], YAW_LIMITS[1])
     goal.pitch             = MathUtils.clamp(goal.pitch, PITCH_LIMITS[0], PITCH_LIMITS[1])
     goal.distance          = MathUtils.clamp(goal.distance, this.minDistance, this.maxDistance)
-    goal.target.y          = MathUtils.clamp(goal.target.y, bounds.minY, bounds.maxY)
+    goal.target.y          = MathUtils.clamp(goal.target.y, bounds.minY, this.free ? Number.POSITIVE_INFINITY : bounds.maxY)
     goal.target.x          = MathUtils.clamp(goal.target.x, bounds.minX, bounds.maxX)
   }
 

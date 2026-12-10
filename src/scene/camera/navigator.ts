@@ -7,7 +7,7 @@ import { Box3, MathUtils, Vector3 } from 'three'
 import { isPanelSelection, isWallCell, type PanelSelection, type Selection, sameSelection, selectionTrack } from '../../model/selection'
 import { ROWS_PER_PHRASE } from '../../model/song'
 import type { SceneContent } from '../content'
-import { FRONT_W, HEADER_H, PANEL_COL_W, PANEL_U0, ROW_H, SIDE_END } from '../layout'
+import { CHAR_W, FRONT_W, HEADER_H, PANEL_COL_W, PANEL_U0, ROW_H, SIDE_END, SPINE_X, TITLE_SCALE } from '../layout'
 import type { PlaybackMarks } from '../markers/playbackMarks'
 import { FACE_PAD_LEFT } from '../track/panelCards'
 import type { TrackPlacement } from '../track/placement'
@@ -140,11 +140,24 @@ export class Navigator {
     this.hooks.invalidate()
   }
 
-  /** The song's width, and the half height the view shows at its distance now: what a whole-song shot slides and glides by. */
-  overviewSpan(): { width: number; halfHeight: number } {
+  /** The song's width, the half height the view shows at its distance now and the lens's half width: what a whole-song shot moves by. */
+  overviewSpan(): { width: number; halfHeight: number; tanHalfW: number } {
+    const lens = this.probe.lens()
     return {
       width     : this.placement.songWidth(),
-      halfHeight: this.probe.visibleHalfHeight(this.rig.goal.distance)
+      halfHeight: this.probe.visibleHalfHeight(this.rig.goal.distance),
+      tanHalfW  : lens.tanHalfFov * lens.aspect
+    }
+  }
+
+  /** Where the view stands to show the song's title alone, at half its width; null with no song. */
+  titleFraming(): { target: Vector3; distance: number } | null {
+    const layout = this.content.layout
+    if (!layout) return null
+    const width = (layout.model.name ?? 'UNTITLED SONG').length * CHAR_W * TITLE_SCALE
+    return {
+      target  : new Vector3(SPINE_X + width / 2, layout.titleY, 0),
+      distance: this.probe.distanceToFit(width * 2, ROW_H * 6)
     }
   }
 
@@ -437,19 +450,21 @@ export class Navigator {
   /**
    * Unfolds the walls of these tracks (and folds what navigations unfolded elsewhere) until
    * something else is asked: the way a click on a track opens it, for several tracks at once.
+   * `sections` are the walls to unfold; the others fold again if a navigation had unfolded them.
    */
-  openTracks(tracks: number[]): void {
+  openTracks(tracks: number[], sections: readonly FoldSection[] = FOLD_SECTIONS): void {
     const keep    = new Set(tracks)
-    const folding = this.folds.unfoldedByNavigation(null).filter((track) => !keep.has(track))
+    const all     = sections.length === FOLD_SECTIONS.length
+    const folding = this.folds.unfoldedByNavigation(null).filter((track) => !all || !keep.has(track))
     this.folds.foldNavigation(folding)
-    const changed = [...folding]
+    const changed = new Set(folding)
     for (const track of tracks) {
       const opened = this.folds.opened(track)
-      const closed = FOLD_SECTIONS.filter((section) => !opened[section])
+      const closed = sections.filter((section) => !opened[section])
       for (const section of closed) this.folds.unfoldByNavigation(track, section)
-      if (closed.length) changed.push(track)
+      if (closed.length) changed.add(track)
     }
-    if (changed.length) this.hooks.foldsChanged(changed)
+    if (changed.size) this.hooks.foldsChanged([...changed])
   }
 
   /** Folds again every wall a navigation unfolded, and lets go of the track held. */

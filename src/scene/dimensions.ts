@@ -6,12 +6,15 @@ import type { PhraseColumn, TableColumn } from '../model/columns'
 import { ROWS_PER_TABLE, type Table } from '../model/song'
 import { DEFAULT_WALL_DEGREES } from '../model/viewOptions'
 
-export const FONT     = 1
-export const CHAR_W   = 0.6 * FONT
-export const ROW_H    = 1.34 * FONT
-export const BAND_GAP = 1.6
+export const FONT        = 1
+export const CHAR_W      = 0.6 * FONT
+export const ROW_H       = 1.34 * FONT
+export const BAND_GAP    = 1.6
 /** Rows above the first song row, for the headers (three lines: fold buttons, track title, column names). */
-export const HEADER_H = 5.5 + ROW_H
+export const HEADER_H    = 5.5 + ROW_H
+/** Where the column left of the tracks stands (song row numbers, the song's title), and the title's size. */
+export const SPINE_X     = -3.4
+export const TITLE_SCALE = 1.6
 
 // Front column: "cc pp C-4 03" (chain label, phrase label, note, instrument)
 export const FRONT_CHARS = 12

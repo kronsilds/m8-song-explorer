@@ -2,7 +2,7 @@
 
 import { expect, test } from 'bun:test'
 import { demoSong } from '../src/model/demo'
-import { buildActivity, weightAt } from '../src/model/director/activity'
+import { buildActivity, phraseAt, weightAt } from '../src/model/director/activity'
 import { BEATS_PER_BAR, BeatClock, beatInBarOf } from '../src/model/director/beatClock'
 import { Director, type DirectorFrame, type PlayheadReading } from '../src/model/director/director'
 import { between, pickWeighted, seeded } from '../src/model/director/rng'
@@ -82,17 +82,18 @@ test('the clock eases toward where the music is, the short way round, and jumps 
   expect(clock.beat % BEATS_PER_BAR).toBeCloseTo(1, 2)
 })
 
-test('close-ups push in tight, lean, and go where a track is busiest', () => {
+test('close-ups push in tight, lean, and go where a track is busiest, walls shut unless a face is shown', () => {
   const shots = planMany(600, 7).filter((shot) => shot.kind === 'close')
   expect(shots.length).toBeGreaterThan(40)
   const rows: number[] = []
   for (const shot of shots) {
     expect(shot.to.zoom).toBeLessThan(0.55)
-    expect(shot.open).toBe(true)
+    expect(shot.open).toBe(shot.face)
     expect(Math.abs(shot.from.roll)).toBeGreaterThanOrEqual(5)
     expect(Math.abs(shot.from.pitch)).toBeGreaterThanOrEqual(14)
     // The stopped song's close-up row is a phrase with notes or FX in it.
-    const phrase = activity.tracks[shot.tracks[0]]?.find((candidate) => candidate.row === shot.row)
+    const phrase = phraseAt(activity, shot.tracks[0], shot.row)
+    expect(phrase?.hits[shot.row - phrase.row]).toBeGreaterThanOrEqual(1)
     rows.push(phrase?.weight ?? 0)
   }
   const average    = rows.reduce((sum, weight) => sum + weight, 0) / rows.length
@@ -116,10 +117,11 @@ test('some shots turn an instrument panel over, only with the wall open and neve
     expect(shot.kind).not.toBe('overview')
     expect(shot.kind).not.toBe('travel')
   }
-  // Sometimes: a fifth to a half of the shots that could.
-  const could = shots.filter((shot) => shot.open && shot.kind !== 'overview' && shot.kind !== 'travel')
-  expect(faced.length / could.length).toBeGreaterThan(0.2)
-  expect(faced.length / could.length).toBeLessThan(0.55)
+  // Sometimes: a fifth to a half of the shots that could (a close-up's walls open only for a face, so it is not counted).
+  const could = shots.filter((shot) => shot.open && !['overview', 'travel', 'close'].includes(shot.kind))
+  const rate  = faced.filter((shot) => shot.kind !== 'close').length / could.length
+  expect(rate).toBeGreaterThan(0.2)
+  expect(rate).toBeLessThan(0.55)
   expect(shots.filter((shot) => shot.kind === 'close' && shot.face).length).toBeGreaterThan(10)
 })
 
@@ -201,13 +203,12 @@ test('while the song plays, a shot looks at a track that plays and follows its r
   }
 })
 
-test('shots do not look at the same track again at once when others are busy', () => {
-  const shots = planMany(200, 3).filter((shot) => shot.kind !== 'travel')
-  let repeats = 0
+test('no shot stays on the track just filmed when another has notes', () => {
+  // The whole-song shots are on no track: the one before them counts.
+  const shots = planMany(400, 3).filter((shot) => shot.kind !== 'overview')
   shots.forEach((shot, i) => {
-    if (i > 0 && shot.tracks[0] === shots[i - 1].tracks[0]) repeats += 1
+    if (i > 0) expect(shot.tracks[0]).not.toBe(shots[i - 1].tracks.at(-1))
   })
-  expect(repeats).toBeLessThan(shots.length * 0.2)
 })
 
 test('an empty song still gets shots', () => {

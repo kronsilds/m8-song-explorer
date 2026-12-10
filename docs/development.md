@@ -64,11 +64,12 @@ Each large part is a small front that hands its work to parts with one job each:
   markers, MIDI clock and transport); how tracks move through the song in clock ticks (grooves,
   chain ends, HOPs, phrase loops) is `model/music/songWalk.ts`.
 - The screensaver (see the [guide](guide.md#screensaver)) is split in three. `model/director/` is
-  pure and seeded: `beatClock.ts` (beats from the tempo, kept on the music's bar), `activity.ts` (how
-  busy each phrase is, and which steps it hits), `pulse.ts` (the song's pulse from those hits, and
+  pure and seeded: `beatClock.ts` (beats from the tempo, kept on the music's bar), `activity.ts` (the notes and
+  FX commands of each phrase, which steps it hits, what each track plays next and where it comes back
+  from a rest), `pulse.ts` (the song's pulse from those hits, and
   the `Pump` that turns accents into kicks), `tint.ts` (the background's hue and flash), `shots.ts` (`planShot`: the next shot, with the rules of its grammar), `moves.ts` (a shot's course: which of yaw, pitch, roll, zoom, pan and sink move, each one's beat-aligned start and end, a waypoint on a bar line; `poseAt`),
   `director.ts` (`Director`: frame by frame, when to cut, how far through the shot it is, the kick
-  and the hue), all under `tests/director.test.ts`, `tests/moves.test.ts` and `tests/pulse.test.ts`, which simulate 60 fps
+  and the hue), all under `tests/director.test.ts`, `tests/moves.test.ts` and `tests/pulse.test.ts` (with `tests/drops.test.ts` for where the notes are), which simulate 60 fps
   frames to check the cuts land on bar lines and the kicks on the accents.
   `scene/camera/shotPlayer.ts` plays a shot on the camera (cuts to its framing, moves the angles,
   turning around the track as a turn by hand does) through `World.startShow` / `beginShot` /

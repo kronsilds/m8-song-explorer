@@ -40,7 +40,7 @@ import type { SceneContent } from './content'
 import { type SceneButton, ScenePicker } from './input/picker'
 import { bindPointerControls, type PointerTarget } from './input/pointerControls'
 import { firstStepNear, movedSelection } from './input/selectionMoves'
-import { BAND_GAP, DEFAULT_PANEL_COLS, HEADER_H, MAX_PANEL_COLS, type Panel, ROW_H, SongLayout, type TrackLayout } from './layout'
+import { BAND_GAP, DEFAULT_PANEL_COLS, HEADER_H, MAX_PANEL_COLS, type Panel, ROW_H, SongLayout, SPINE_X, TITLE_SCALE, type TrackLayout } from './layout'
 import { Highlights } from './markers/highlights'
 import { PlaybackMarks } from './markers/playbackMarks'
 import { smoothstep } from './shapes'
@@ -404,16 +404,15 @@ export class World implements PointerTarget {
    * title. The rules are one unit long: updateWalls stretches them to the end of the last track.
    */
   private buildSpine(layout: SongLayout): TextBlock[] {
-    const blocks : TextBlock[] = []
-    const rules  : number[] = []
-    const spineX = -3.4
+    const blocks: TextBlock[] = []
+    const rules : number[] = []
     layout.timeline.bands.forEach((band, b) => {
       const top   = layout.bandTop[b]
       const empty = band.chains.every((chain) => chain == null)
       blocks.push({
         key   : `s:${band.songRow}`,
         parent: this.spine,
-        x     : spineX,
+        x     : SPINE_X,
         y     : top,
         height: ROW_H,
         layer : 'static',
@@ -435,12 +434,12 @@ export class World implements PointerTarget {
     blocks.push({
       key   : 'title',
       parent: this.spine,
-      x     : spineX,
+      x     : SPINE_X,
       y     : layout.titleY,
       height: ROW_H * 2,
       layer : 'static',
       track : -1,
-      scale : 1.6,
+      scale : TITLE_SCALE,
       build : () => new RichText().add((layout.model.name ?? 'UNTITLED SONG').toUpperCase(), this.palette.title)
     })
     return blocks

@@ -18,7 +18,11 @@ function activityOf(...phrases: number[][][]): Activity {
     track : index,
     row   : at * STEPS_PER_BAR,
     weight: hits.reduce((sum, hit) => sum + hit, 0),
-    hits
+    hits,
+    notes : hits.filter((hit) => hit >= 1).length,
+    fx    : 0,
+    next  : null,
+    entry : false
   })))
   return {
     tracks,

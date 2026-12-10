@@ -55,13 +55,19 @@ browser wants a key press or a click for that), so press `S`, or F11 first, to h
 Any key, click, wheel or move of the mouse ends it (that input does nothing else, so a key
 cannot press Play by accident), and the view goes back to where it was.
 
-- **Shots**: it picks a busy track (one that plays, while the song plays), then a kind of shot: the
-  whole song pushing in, the tracker view, a turn from above, an orbit around the track, a low or a
+- **Shots**: it picks a track with notes, then a kind of shot: the
+  whole song, the tracker view, a turn from above, an orbit around the track, a low or a
   high angle with a lean, a close-up (right up to the busiest phrase of a track, tipped and
-  leaning, with its panels open), or a travel along three to five open walls seen from the side.
+  leaning, on the notes alone unless it turns an instrument over), or a travel along three to five open walls seen from the side.
   The angles are dramatic: most shots lean and push in well past the framing of the track. Walls open
-  and fold for the shots that want them. It does not repeat a kind twice in a row and shies away from
-  the track it filmed a moment ago.
+  and fold for the shots that want them; the FX wall only where the phrases in view hold commands. It
+  does not repeat a kind twice in a row and shies away from the track it filmed a moment ago.
+- **Where the notes are**: a phrase without a note counts for nothing. While the song plays it judges
+  each track by the notes of the coming bars, not just the one playing, and a shot ends where its track
+  falls silent. A track coming back after two bars of rest or more is anticipated: the cut comes a bar
+  before its first note, and the camera pushes in to arrive on that bar line. When no track has a note,
+  it pulls back to the whole song until the notes return. Two shots in a row are not on the same track
+  while another has notes.
 - **Time**: it counts beats from the tempo (the M8's clock while the song plays, the song's own
   tempo when stopped). A shot lasts whole bars (a bar is a phrase: 16 steps) and cuts come on bar
   lines; the moves inside a shot end on the bar line too. A shot makes any combination of six moves
@@ -84,8 +90,10 @@ cannot press Play by accident), and the view goes back to where it was.
 - **Instruments**: some shots (about a third of those with the wall open, close-ups most) turn an
   instrument panel of their track over to its instrument face, the instrument the track plays most
   in the phrase on screen, and turn it back at the next cut.
-- **Stopped song**: it looks at one of the track's busier phrases and scrolls down it as the shot goes.
-  While the song plays, the playhead leads the height.
+- **Whole song**: while the song plays, the shot keeps all eight tracks in view and follows the
+  playhead; only its angle moves. While it does not, it goes in to the song's title, or starts there and pulls out.
+- **Stopped song**: it looks at a note in one of the track's fuller phrases and scrolls down no further
+  than the notes go. While the song plays, the playhead leads the height.
 - It moves the camera and the walls only. It presses no key on the M8, and the M8 cursor, Follow M8 and
   Auto select do not move the camera while it runs. The debug log notes each shot (`shot`, with the pulse it read: grid period/offset and how well it fits) and the
   start and end of the show (`screensaver`).
