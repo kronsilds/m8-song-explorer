@@ -230,6 +230,12 @@ describe('PlaybackTracker', () => {
     expect(tracker.playing).toBe(false)
   })
 
+  test('the MIDI clock gives the tempo, with no screen read to say it', () => {
+    const tracker = new PlaybackTracker(buildSongContext(model))
+    tracker.clockTick(600, 9000, 15.625)
+    expect(tracker.bpm).toBe(160)
+  })
+
   test('with MIDI transport the Stop message ends the song, not missing markers', () => {
     const tracker = new PlaybackTracker(buildSongContext(model))
     const ms      = (tick: number) => tick * 20

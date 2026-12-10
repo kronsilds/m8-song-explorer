@@ -286,6 +286,8 @@ export class PlaybackTracker {
       for (const reading of this.lastStepReading) if (reading) reading.at = toTicks(reading.at)
     }
     this.clock = { ticks, at, msPerTick }
+    // The screen's tempo is not read while the clock runs, so the clock's own is the tempo.
+    this.bpm   = Math.max(MIN_BPM, 60000 / msPerTick / CLOCK_PPQ)
   }
 
   /**
