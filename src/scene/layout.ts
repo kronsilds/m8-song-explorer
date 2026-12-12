@@ -141,14 +141,14 @@ export class SongLayout {
     }
     this.contentBottom = bottomY
     this.lastShownRow  = this.timeline.bands.length - 1
-    this.stacks        = new PanelStacks(this.tracks, (row) => this.flatRowY(row))
+    this.stacks        = new PanelStacks(this.tracks, (row) => this.shownRowY(row))
   }
 
   /** Lowest point the view may scroll to: the song and its panels, and the empty rows drawn past its end. */
   get bottomY(): number {
     const empty = this.emptyRows
     const rows  = empty ? this.songRowY(empty.to) - EMPTY_BAND_ROWS * ROW_H : Number.POSITIVE_INFINITY
-    // Folded, the panels are put away: the song's rows end it.
+    // Folded, the song's rows end it: the panels stick in the view, they do not stretch it.
     if (this.fold.active) return Math.min(rows, this.fold.frames[this.fold.tail.index].y + BAND_GAP - ROW_H)
     return Math.min(this.contentBottom, rows)
   }

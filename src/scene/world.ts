@@ -205,6 +205,7 @@ export class World implements PointerTarget {
     this.scene.fog     = new Fog(0x000000, 100, 400)
     this.pool.onReady  = () => this.invalidate()
     this.pool.extentOf = (block) => this.folding.extentOf(block)
+    this.pool.covered  = (block) => block.track >= 0 && (this.content.trackViews[block.track]?.tickerCovers(block.key) ?? false)
     this.applyPalette()
     new ResizeObserver(() => this.resize()).observe(container)
     this.resize()
@@ -1147,12 +1148,17 @@ export class World implements PointerTarget {
     fog.near  = camera.distance * 1.05 + 10
     fog.far   = camera.distance * 2.2 + 160
 
-    const views       = this.content.trackViews
-    const reach       = half * (1.25 + Math.abs(Math.sin(camera.pitch)) * 2)
+    const views      = this.content.trackViews
+    const reach      = half * (1.25 + Math.abs(Math.sin(camera.pitch)) * 2)
     // Rows seen on any track (turned, a track further back shows rows far below the target), at least those around the target.
-    const seen        = this.drawOrder.update(this.camera, views, (track) => this.placement.shownWallLength(track) ?? views[track].track.wallLen, fog.far)
-    const textTop     = Math.max(camera.target.y + reach, seen?.[0] ?? Number.NEGATIVE_INFINITY)
-    const textBottom  = Math.min(camera.target.y - reach, seen?.[1] ?? Number.POSITIVE_INFINITY)
+    const seen       = this.drawOrder.update(this.camera, views, (track) => this.placement.shownWallLength(track) ?? views[track].track.wallLen, fog.far)
+    const textTop    = Math.max(camera.target.y + reach, seen?.[0] ?? Number.NEGATIVE_INFINITY)
+    const textBottom = Math.min(camera.target.y - reach, seen?.[1] ?? Number.POSITIVE_INFINITY)
+    // Folded, the line each playhead is on scrolls to the row playing; its first row's block hides for it.
+    let tickers      = false
+    views.forEach((view, track) => {
+      if (view.updateTicker(this.marks.shownPosition(track), textOn)) tickers = true
+    })
     const textChanged = this.pool.update(textTop, textBottom, camera.target.y, (block) => {
       if (!textOn && block.layer !== 'static') return 0
       const folded = this.folding.alphaOf(block)
@@ -1162,7 +1168,7 @@ export class World implements PointerTarget {
 
     const pulsing     = this.highlights.pulse(now)
     this.renderAtCadence(now, {
-      moving: this.dirty || busy || textChanged,
+      moving: this.dirty || busy || textChanged || tickers,
       playing,
       pulsing
     })

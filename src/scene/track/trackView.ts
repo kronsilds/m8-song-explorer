@@ -27,9 +27,10 @@ import {
   type TrackLayout,
   WALL_HINGE,
 } from '../layout'
-import { fadeOccluder, lineSegments, smoothstep } from '../shapes'
+import { fadeOccluder, lineSegments } from '../shapes'
 import type { TextBlock } from '../text'
 import { FoldedLines, type FoldedRect, FoldedRects, FoldGroups } from './foldedParts'
+import { FoldTicker } from './foldTicker'
 import { LinkLines, linkStart, slideFor } from './linkLines'
 import { BAR_HEIGHT, BAR_INSET, type CarriedPanel, PanelCards, type PanelFace } from './panelCards'
 import { type ButtonState, type HeaderButtonKind, TrackHeader } from './trackHeader'
@@ -110,8 +111,6 @@ export class TrackView {
   private noteBars!               : FoldedRects
   private fxBars!                 : FoldedRects
   private tree!                   : FoldedLines
-  /** How much the panels and links show for the song's fold (they fade out as it folds). */
-  private foldFade                = 1
   private barsAlpha               = 0
   /** How far the wall is turned from the front (radians). */
   private wallAngle               : number
@@ -119,6 +118,16 @@ export class TrackView {
   private readonly panelsFloor    : LineSegments
   /** The header went to the view that replaced this one. */
   private headerHandedOver        = false
+  /** Folded, the line the playhead is on scrolls to the row playing (see FoldTicker). */
+  private readonly ticker         = new FoldTicker({
+    layout : () => this.layout,
+    track  : () => this.track,
+    text   : () => this.text,
+    frontAt: (row) => this.frontParts.at(this.layout.fold, row),
+    sideAt : (row) => this.sideParts.at(this.layout.fold, row),
+    sideX  : SIDE_U0,
+    onReady: () => this.onTextReady()
+  })
 
   /** `carried`: what the view this one replaces handed over (see handOver). */
   constructor(
@@ -333,8 +342,8 @@ export class TrackView {
   }
 
   /**
-   * Moves what the track draws with the song's fold: its phrases fold like the song's rows; the
-   * panels and links, which stand for rows that fold away, fade out.
+   * Moves what the track draws with the song's fold: its phrases fold like the song's rows. The
+   * panels stay (they stack by the heights rows are shown at, see SongLayout.shownRowY).
    */
   applyFold(): void {
     const { fold } = this.layout
@@ -343,8 +352,6 @@ export class TrackView {
     this.sideParts.apply(fold)
     for (const rects of [this.frontShades, this.wallShades, this.noteBars, this.fxBars]) rects.apply(fold, back)
     this.tree.apply(fold, back)
-    this.foldFade = 1 - smoothstep(0, 0.4, fold.amount)
-    this.setFolds(this.sideAlpha, this.panelsAlpha, this.slide)
   }
 
   /**
@@ -403,7 +410,7 @@ export class TrackView {
     this.sideAlpha    = side
     this.panelsAlpha  = panels
     this.wall.visible = this.wallAlpha > 0.01
-    const shown       = panels * this.foldFade
+    const shown       = panels
     this.side.visible = side > 0.01
     if (slide !== this.slide) {
       this.slide = slide
@@ -436,7 +443,7 @@ export class TrackView {
   private applyFades(): void {
     ;(this.frontBars.material as MeshBasicMaterial).opacity = this.barsAlpha * this.frontAlpha
     ;(this.wallBars.material as MeshBasicMaterial).opacity  = this.barsAlpha * this.sideAlpha
-    this.cards.fadeBars(this.barsAlpha, this.panelsAlpha * this.foldFade)
+    this.cards.fadeBars(this.barsAlpha, this.panelsAlpha)
     this.header?.setFade(this.frontAlpha, this.sideAlpha, this.panelsAlpha)
   }
 
@@ -474,10 +481,23 @@ export class TrackView {
   // ---------------------------------------------------------------------------
   // Panels and links
 
+  /**
+   * Folded, scrolls the line the playhead is on to the row playing (`position` in timeline rows,
+   * null when the track does not play; see FoldTicker). Returns true when the line it covers changed.
+   */
+  updateTicker(position: number | null, textOn: boolean): boolean {
+    return this.ticker.update(textOn ? position : null, this.frontAlpha, this.sideAlpha)
+  }
+
+  /** True when a text block is drawn by the folded line's mini scroll instead (see FoldTicker.covers). */
+  tickerCovers(key: string): boolean {
+    return this.ticker.covers(key)
+  }
+
   /** Eases the panel cards (see PanelCards.update); returns true while anything is still moving. */
   updatePanels(dt: number, textOn: boolean): boolean {
     return this.cards.update(dt, textOn, {
-      panelsAlpha : this.panelsAlpha * this.foldFade,
+      panelsAlpha : this.panelsAlpha,
       barsAlpha   : this.barsAlpha,
       wallAngle   : this.wallAngle,
       panelCeiling: this.panelCeiling
@@ -486,7 +506,7 @@ export class TrackView {
 
   /** Redraws the thin links for the view [yBottom, yTop]; returns true when redrawn. */
   updateLinks(yTop: number, yBottom: number): boolean {
-    return this.links.update(yTop, yBottom, this.sideAlpha * this.foldFade, this.slide, this.wallAngle)
+    return this.links.update(yTop, yBottom, this.sideAlpha, this.slide, this.wallAngle)
   }
 
   // ---------------------------------------------------------------------------
@@ -500,6 +520,7 @@ export class TrackView {
     this.layout = layout
     this.track  = track
     this.text   = new TrackTextBuilder(layout, this.palette, this.playedNotes)
+    this.ticker.relink()
     this.cards.relink(layout, track, this.text)
     this.links.relink(layout, track)
   }
@@ -518,6 +539,7 @@ export class TrackView {
   }
 
   dispose(): void {
+    this.ticker.dispose()
     this.cards.dispose()
     if (!this.headerHandedOver) this.header.dispose()
     this.group.traverse((object) => {

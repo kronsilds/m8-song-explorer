@@ -72,11 +72,16 @@ export class LinkLines {
     this.ensureCapacity(this.track.links.length * SEGMENTS_PER_LINK * 2)
     const fadeBand = (yTop - yBottom) * EDGE_FADE_SHARE
     let vertices   = 0
+    // Folded, the rows a line stands for start their links from it: one link each to a panel.
+    const drawn    = new Set<string>()
     for (const link of this.track.links) {
       const panel = link.panel
       if (panel.alpha <= 0.01) continue
-      const startY = this.layout.rowY(link.row) - ROW_H / 2
+      const startY = this.layout.shownRowY(link.row) - ROW_H / 2
       if (startY > yTop || startY < yBottom) continue
+      const key = `${startY.toFixed(2)}:${link.col}:${link.kind}:${panel.shownY.toFixed(2)}:${panel.shownU.toFixed(2)}`
+      if (drawn.has(key)) continue
+      drawn.add(key)
       const alpha = LINK_OPACITY * panel.alpha * smoothstep(0, 1, (startY - yBottom) / fadeBand) * smoothstep(0, 1, (yTop - startY) / fadeBand)
       if (alpha < 0.02) continue
       vertices = this.addCurve(vertices, link, startY, alpha, linkStart(link.col, fx, slide, wallAngle))

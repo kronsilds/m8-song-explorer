@@ -59,7 +59,7 @@ Each large part is a small front that hands its work to parts with one job each:
 - `scene/fold.ts` (`SongFold`, `layout.fold`) folds the song like an accordion (the M8's selection
   mode, or key G): each phrase is a head row and a 15-row body drawn flat in fold segments
   (`track/foldedParts.ts`) that the fold's matrices move; `layout.rowY` is where a row is now,
-  `flatRowY` where it is drawn. `scene/songFolding.ts` drives it for the world (goal, frame steps with the view kept on the place followed, text extents); `app/liveSync.ts` (`foldForSelection`) says what folds.
+  `flatRowY` where it is drawn. `scene/songFolding.ts` drives it for the world (goal, frame steps with the view kept on the place followed, text extents); a row folded away is shown on its line (`layout.shownRowY`, used by the playheads, the panel stacks and the links), and the line a playhead is on scrolls its rows under it (`track/foldTicker.ts`); `app/liveSync.ts` (`foldForSelection`) says what folds.
 - Song rows past the end of the song (a new song, the cursor below the last row) are drawn by
   `markers/emptySongRows.ts`.
 - `scene/track/trackView.ts` draws a track's column, wall and header; its panel cards are

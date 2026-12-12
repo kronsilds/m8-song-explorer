@@ -32,8 +32,9 @@ export class TrackTextBuilder {
    * Chain and phrase labels, notes and instruments of steps `from` to `to` (not included) of one phrase instance. A transposed phrase
    * gets its transpose under the phrase number ('+5', '-12'; the third character takes the
    * bracket's place) and, with playedNotes, the notes it plays in the transpose colour (or the scale colour when only the scale moved them).
+   * `notesOnly` leaves the labels out (a folded line's mini scroll keeps them still, see FoldTicker).
    */
-  frontText(instance: PhraseInstance, from = 0, to = ROWS_PER_PHRASE): RichText {
+  frontText(instance: PhraseInstance, from = 0, to = ROWS_PER_PHRASE, notesOnly = false): RichText {
     const { palette, layout } = this
     const { model }           = layout
     const steps               = model.phrases[instance.phrase]?.steps
@@ -42,9 +43,11 @@ export class TrackTextBuilder {
     const rich                = new RichText()
     for (let s = from; s < to; s += 1) {
       if (s > from) rich.newLine()
-      rich.add(s === 0 && instance.chainRow === 0 ? hex2(instance.chain) : '  ', palette.chainLabel).add(' ', palette.empty)
-      if (s === 1 && semitones !== 0) rich.add(formatTranspose(semitones).padEnd(3), palette.transpose)
-      else rich.add(s === 0 ? hex2(instance.phrase) : '  ', palette.phraseLabel).add(' ', palette.empty)
+      if (!notesOnly) {
+        rich.add(s === 0 && instance.chainRow === 0 ? hex2(instance.chain) : '  ', palette.chainLabel).add(' ', palette.empty)
+        if (s === 1 && semitones !== 0) rich.add(formatTranspose(semitones).padEnd(3), palette.transpose)
+        else rich.add(s === 0 ? hex2(instance.phrase) : '  ', palette.phraseLabel).add(' ', palette.empty)
+      }
       const step   = steps?.[s]
       const played = this.playedNotes
         ? playedNote(model, step?.note ?? null, semitones, instruments?.[s], layout.scales.at(instance.track, instance.row + s))
@@ -54,6 +57,20 @@ export class TrackTextBuilder {
       rich.add(' ', palette.empty)
       addValue(rich, hex2(step?.inst ?? null), step?.inst != null, palette.phrase.inst)
     }
+    return rich
+  }
+
+  /** A chain number, or the phrase numbers of instances one per row, in the label colours (for a folded line, see FoldTicker). */
+  chainLabel(chain: number): RichText {
+    return new RichText().add(hex2(chain), this.palette.chainLabel)
+  }
+
+  phraseLabels(instances: PhraseInstance[]): RichText {
+    const rich = new RichText()
+    instances.forEach((instance, i) => {
+      if (i > 0) rich.newLine()
+      rich.add(hex2(instance.phrase), this.palette.phraseLabel)
+    })
     return rich
   }
 

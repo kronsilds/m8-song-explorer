@@ -42,6 +42,15 @@ export class RichText {
     this.text += '\n'
     return this
   }
+
+  /** Adds another rich text after this one, with its colours. */
+  append(other: RichText): this {
+    const start = this.text.length
+    for (const [index, color] of Object.entries(other.colorRanges)) this.colorRanges[start + Number(index)] = color
+    this.text      += other.text
+    this.lastColor = null
+    return this
+  }
 }
 
 export function makeText(rich: RichText, scale = 1): Text {
@@ -100,6 +109,8 @@ export class TextPool {
   onReady               : () => void = () => {}
   /** Where a block is now, top and bottom (the song's fold moves blocks from where they are drawn). */
   extentOf              : (block: TextBlock) => [top: number, bottom: number] = (block) => [block.y, block.y - block.height]
+  /** A block drawn by something else for now (a folded line's mini scroll): kept live but not shown, so it does not blink back. */
+  covered               : (block: TextBlock) => boolean = () => false
 
   /**
    * Takes a new set of blocks. With `keepLive` (the same song, redrawn after an edit), a live text
@@ -203,6 +214,7 @@ export class TextPool {
       place(text, block)
       text.fillOpacity = alpha
       text.renderOrder = 2
+      text.visible     = !this.covered(block)
       text.sync(() => this.onReady())
       this.live.set(block.key, {
         block,
@@ -227,7 +239,14 @@ export class TextPool {
       if (!inRange || alpha <= INVISIBLE_ALPHA) {
         this.drop(key, entry)
         changed = true
-      } else if (Math.abs(alpha - entry.alpha) > 0.005) {
+        continue
+      }
+      const shown = !this.covered(block)
+      if (entry.text.visible !== shown) {
+        entry.text.visible = shown
+        changed            = true
+      }
+      if (Math.abs(alpha - entry.alpha) > 0.005) {
         entry.alpha            = alpha
         entry.text.fillOpacity = alpha
         if (entry.next) entry.next.fillOpacity = alpha

@@ -19,11 +19,13 @@ import { easeFactor } from './shapes'
 export type FoldMode = 'song' | 'chain'
 
 /** Rows of a phrase, and the rows of its body (all but the head). */
-const PHRASE_ROWS = 16
-const BODY_ROWS   = PHRASE_ROWS - 1
+const PHRASE_ROWS   = 16
+const BODY_ROWS     = PHRASE_ROWS - 1
 /** How fast a fold moves toward its goal (per second), and when it is taken as there. */
-const FOLD_RATE   = 6
-const FOLD_SNAP   = 0.002
+const FOLD_RATE     = 6
+const FOLD_SNAP     = 0.002
+/** A segment this near to showing whole (or not at all) counts as settled (see foldedLine). */
+const SETTLED_ALPHA = 0.01
 
 export interface FoldSegment {
   index   : number
@@ -223,6 +225,31 @@ export class SongFold {
     const segment = this.segments[shown]
     const line    = this.rowY(segment.firstRow + segment.rows - 1)
     return line + (own - line) * alpha
+  }
+
+  /**
+   * Under a fold that has settled, the line a row is shown on (its segment) and the rows that line
+   * stands for, first to last: a song row folded by 'song' is one line for all its rows, by
+   * 'chain' one line per phrase. Null when the row is not under a fold or the fold still moves.
+   */
+  foldedLine(row: number): { segment: number; firstRow: number; lastRow: number } | null {
+    const shown  = (index: number) => this.frames[index].alpha >= 1 - SETTLED_ALPHA
+    const hidden = (index: number) => this.frames[index].alpha <= SETTLED_ALPHA
+    let line     = this.segmentOfRow(row)
+    if (this.segments[line].kind === 'tail') return null
+    while (line >= 0 && !shown(line)) line -= 1
+    if (line < 0) return null
+    let end = line + 1
+    while (this.segments[end].kind !== 'tail' && !shown(end)) {
+      if (!hidden(end)) return null
+      end += 1
+    }
+    if (end === line + 1) return null
+    return {
+      segment : line,
+      firstRow: this.segments[line].firstRow,
+      lastRow : this.segments[end].firstRow - 1
+    }
   }
 
   /** Top of a song row now (its first line); past the end of the song, an empty row of the tail. */

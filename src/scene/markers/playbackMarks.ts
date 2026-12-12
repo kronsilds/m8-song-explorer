@@ -62,6 +62,11 @@ export class PlaybackMarks {
     return playing
   }
 
+  /** Where track `track`'s playhead is drawn now, in timeline rows; null when it is not playing. */
+  shownPosition(track: number): number | null {
+    return this.heads.shownPosition(track)
+  }
+
   /** The playhead furthest down the song, on a track's front column where it settles; null when nothing plays. */
   leadPoint(track: number): Vector3 | null {
     const position = this.heads.leadPosition()
