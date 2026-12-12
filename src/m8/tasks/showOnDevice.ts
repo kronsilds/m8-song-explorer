@@ -33,6 +33,12 @@ export function deviceTargetOf(selection: Selection): DeviceTarget {
         column: selection.column
       }
     }
+    case 'songCell':
+      return {
+        kind   : 'song',
+        songRow: selection.songRow,
+        track  : selection.track
+      }
     case 'chain': {
       const { songRow, track, chainRow } = selection.instance
       return {

@@ -5,6 +5,7 @@
 // cursor and the cell descriptions.
 
 import { ScaleMap } from './music/harmony'
+import type { Selection } from './selection'
 import type { SongModel } from './song'
 import { buildTimeline, effectiveInstruments, type Timeline } from './timeline'
 
@@ -30,3 +31,21 @@ export function buildSongContext(model: SongModel): SongContext {
 /** The instrument a step plays: its I column or INS, else the last one set before it on its track; null when none is. */
 export const effectiveInstrumentAt = (song: SongContext, instanceKey: string, step: number): number | null =>
   song.effective.get(instanceKey)?.[step] ?? null
+
+/**
+ * A Song view cell as a place of the song: its chain (Song view marking) when a phrase plays from
+ * it, else the cell itself: empty, or holding a chain with no phrases yet.
+ */
+export function songCellPlace(song: SongContext, songRow: number, track: number): Selection {
+  const instance = song.timeline.byTrack[track]?.find((i) => i.songRow === songRow && i.chainRow === 0)
+  return instance ? {
+    kind: 'chain',
+    instance,
+    view: 'song'
+  } : {
+    kind : 'songCell',
+    songRow,
+    track,
+    chain: song.model.song[songRow]?.[track] ?? null
+  }
+}

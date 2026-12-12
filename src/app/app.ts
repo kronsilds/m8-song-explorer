@@ -218,6 +218,7 @@ export class ExplorerApp {
       t                 : command.played,
       a                 : command.autoselect,
       f                 : () => world.focusSelection(),
+      g                 : () => world.cycleHandFold(),
       i                 : () => world.toggleSelectedFace(),
       p                 : () => {
         if (!world.jumpToPlayhead()) this.hud.notify('The song is not playing: no playhead to jump to', 'info', 2500, false)

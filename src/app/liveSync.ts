@@ -5,12 +5,13 @@
 // browser. The M8 is read after its events (see SyncScheduler).
 
 import { type M8Client, type M8Screen, type M8State, observeThemeColors } from '@yam8d/m8-sdk'
-import { absorbEdit, deviceFocus, isOtherSong, matchesSong } from '../m8/screen/liveScreen'
-import { viewOf } from '../m8/screen/screenReader'
+import { absorbEdit, cursorOnProjectName, type DeviceFocus, deviceFocus, isOtherSong, matchesSong, nameKeyboardShown } from '../m8/screen/liveScreen'
+import { readProject, viewOf } from '../m8/screen/screenReader'
 import { screenShot, wantsScreenBoard } from '../m8/screen/screenShot'
 import { debugLog } from '../model/debugLog'
 import { type Selection, sameSelection } from '../model/selection'
-import { rememberedSongs, rememberSong, saveModel } from '../model/storage'
+import { forgetSong, rememberedSongs, rememberSong, saveModel } from '../model/storage'
+import type { FoldMode } from '../scene/fold'
 import type { World } from '../scene/world'
 import type { Hud } from '../ui/hud'
 import type { DeviceCursor } from './deviceCursor'
@@ -52,6 +53,12 @@ export class LiveSync {
   /** Edits shown on their item but not yet in the whole scene, and edits not yet saved (see absorbEdits). */
   private sceneBehind    = false
   private unsaved        = false
+  /**
+   * The last read showed this song's Project view with the cursor on NAME: a name that changes
+   * there next is a rename. `renamedFrom` is the name before it, `keptAs` the name it was last kept under.
+   */
+  private onProjectName  = false
+  private rename         : { renamedFrom: string | null; keptAs: string | null } | null = null
   /** Reads the M8 after its events: the cursor soon, edits once the screen is quiet. */
   private readonly syncs = new SyncScheduler((kind) => this.sync(kind))
 
@@ -82,6 +89,7 @@ export class LiveSync {
     this.world.setDeviceInstrument(null)
     this.world.setDeviceScreen(null)
     this.playback.tracker.transportReset('device-down')
+    this.world.setFold(new Map())
     this.world.setDevicePlaces([])
     this.world.setDeviceBlock([])
   }
@@ -127,29 +135,32 @@ export class LiveSync {
     const settled = kind === 'settled'
     try {
       const [state, screen] = await Promise.all([client.fetchState(), client.getScreen()])
-      if (settled) {
+      const renaming        = this.noteProjectName(state, screen)
+      if (settled && !renaming) {
         // Background and titles: a palette change rebuilds the whole scene, so only stable colours.
         if (this.theme.observe(observeThemeColors(state))) song.refreshPalette()
         const other = isOtherSong(song.model, screen)
         if (other && this.recallSong(screen)) return
         this.noteOtherSong(client, other)
-      } else if (isOtherSong(song.model, screen)) {
+      } else if (!renaming && isOtherSong(song.model, screen)) {
         // Only a settled read pauses for another song; until then nothing is followed on it.
         return
       }
       if (session.otherSongLoaded) {
+        world.setFold(new Map())
         world.setDevicePlaces([])
         world.setDeviceBlock([])
         world.setDeviceInstrument(null)
         world.setDeviceScreen(null)
         return
       }
-      this.absorbEdits(screen, settled)
+      this.absorbEdits(screen, settled, renaming)
       const focus                   = deviceFocus(state, screen)
       this.noteDeviceView(focus, state.viewTitle)
       // On the Instrument or Inst. Mods view, that instrument's panels turn to their instrument face.
       world.setDeviceInstrument(focus && (focus.view === 'inst' || focus.view === 'instmods') ? focus.id : null)
-      const places                  = focus ? cursor.placesOf(song.context, world.layout?.tracks ?? [], focus) : []
+      const places = focus ? cursor.placesOf(song.context, world.layout?.tracks ?? [], focus) : []
+      world.setFold(foldForSelection(focus, cursor.songContext, song.context.timeline.bands.length))
       world.setDevicePlaces(places)
       world.setDeviceBlock(focus ? cursor.blockOf(song.context, places, focus) : [])
       await this.showScreen(state, screen, places.length)
@@ -189,7 +200,7 @@ export class LiveSync {
    * screen just switched to may still be half drawn; a half-drawn edit is read again later). The
    * rest of the scene follows, and the song is saved, once the screen is quiet (a settled read).
    */
-  private absorbEdits(screen: M8Screen, settled: boolean): void {
+  private absorbEdits(screen: M8Screen, settled: boolean, renaming: boolean): void {
     const { song, world } = this
     const seen            = viewOf(screen)
     const key             = `${seen.kind}:${seen.id ?? ''}`
@@ -198,7 +209,7 @@ export class LiveSync {
       key,
       since: now
     }
-    const edit            = settled || now - this.screenItem.since >= EDIT_READ_AFTER_MS ? absorbEdit(song.model, screen) : null
+    const edit            = settled || now - this.screenItem.since >= EDIT_READ_AFTER_MS ? absorbEdit(song.model, screen, renaming) : null
     if (edit) {
       debugLog.event('device-edit', {
         view   : seen.kind,
@@ -220,8 +231,37 @@ export class LiveSync {
     if (!this.unsaved) return
     this.unsaved = false
     saveModel(song.model)
+    this.forgetPartialName()
     rememberSong(song.model)
     song.updateSummary()
+  }
+
+  /**
+   * Whether this read may rename the song: the M8 is on its Project view with the cursor on NAME,
+   * and the read before was too with this song's name (or a name typed since), or showed the
+   * on-screen keyboard a letter is picked on. Another name anywhere else means another song (see noteOtherSong).
+   */
+  private noteProjectName(state: M8State, screen: M8Screen): boolean {
+    // The keyboard covers the NAME row while Edit is held: still renaming, nothing to read.
+    if (this.onProjectName && nameKeyboardShown(screen)) return true
+    const onName       = cursorOnProjectName(state, screen)
+    const renaming     = this.onProjectName && onName
+    this.onProjectName = onName && (renaming || readProject(screen)?.name === this.song.model.name)
+    if (renaming && !this.rename) this.rename = {
+      renamedFrom: this.song.model.name,
+      keptAs     : this.song.model.name
+    }
+    if (!this.onProjectName) this.rename = null
+    return renaming
+  }
+
+  /** A name typed on the way to another is not kept: only the name the song was explored with and the last one. */
+  private forgetPartialName(): void {
+    const rename = this.rename
+    const name   = this.song.model.name
+    if (!rename || !name) return
+    if (rename.keptAs && rename.keptAs !== rename.renamedFrom && rename.keptAs !== name) forgetSong(rename.keptAs)
+    rename.keptAs = name
   }
 
   /** The view the M8 is on changed: one event per view (not per cursor move). */
@@ -298,4 +338,16 @@ export class LiveSync {
     // While the song plays, following scrolls with the playheads; the cursor still picks the open track.
     if (this.following && place) world.follow(place, { scroll: !this.playback.tracker.playing })
   }
+}
+
+/**
+ * How the song folds for the M8's selection mode (see World.setFold), so a block shows how many it
+ * spans: on the Song view every song row to one line, on the Chain view the phrases of the song
+ * row the chain was entered from to one line each; out of selection mode, nothing.
+ */
+export function foldForSelection(focus: DeviceFocus | null, songContext: { songRow: number } | null, songRows: number): Map<number, FoldMode> {
+  if (!focus?.block) return new Map()
+  if (focus.view === 'song') return new Map(Array.from({ length: songRows }, (_, songRow) => [songRow, 'song'] as const))
+  if (focus.view === 'chain' && songContext && songContext.songRow < songRows) return new Map([[songContext.songRow, 'chain'] as const])
+  return new Map()
 }

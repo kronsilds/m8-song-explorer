@@ -42,7 +42,7 @@ export interface Timeline {
 }
 
 /** Rows an empty song row takes, so it still shows as a gap. */
-const EMPTY_BAND_ROWS = 1
+export const EMPTY_BAND_ROWS = 1
 
 export function buildTimeline(model: SongModel): Timeline {
   const bands     : SongBand[] = []

@@ -562,20 +562,27 @@ export class Navigator {
   /**
    * What a navigation to a front or step cell shows, where things settle: the phrase it is in (a
    * Song view cell: its chain, every phrase of its song row) across the front column, and the step
-   * details when they are unfolded; and the cell itself.
+   * details when they are unfolded; and the cell itself. An empty song cell shows its row.
    */
-  private focusOf(selection: Extract<Selection, { kind: 'step' | 'chain' }>): Focus | null {
+  private focusOf(selection: Extract<Selection, { kind: 'step' | 'chain' | 'songCell' }>): Focus | null {
     const layout = this.content.layout
     if (!layout) return null
-    const { instance } = selection
-    const track        = instance.track
-    let rows           = ROWS_PER_PHRASE
-    if (selection.kind === 'chain' && selection.view === 'song') {
-      const last = layout.timeline.byTrack[track].filter((other) => other.songRow === instance.songRow).at(-1) ?? instance
-      rows       = last.row - instance.row + ROWS_PER_PHRASE
+    const track = selectionTrack(selection)
+    let top     : number
+    let bottom  : number
+    if (selection.kind === 'songCell') {
+      top    = layout.songRowY(selection.songRow) + 0.1
+      bottom = top - ROW_H - 0.2
+    } else {
+      const { instance } = selection
+      let rows           = ROWS_PER_PHRASE
+      if (selection.kind === 'chain' && selection.view === 'song') {
+        const last = layout.timeline.byTrack[track].filter((other) => other.songRow === instance.songRow).at(-1) ?? instance
+        rows       = last.row - instance.row + ROWS_PER_PHRASE
+      }
+      top    = layout.rowY(instance.row) + 0.1
+      bottom = layout.rowY(instance.row + rows - 1) - ROW_H - 0.1
     }
-    const top    = layout.rowY(instance.row) + 0.1
-    const bottom = layout.rowY(instance.row + rows - 1) - ROW_H - 0.1
     const left   = this.placement.settledX(track)
     const across = [new Vector3(left - 0.2, 0, 0), new Vector3(left + FRONT_W, 0, 0)]
     // Unfolded, the step details stand on the wall where it settles (not slid back).

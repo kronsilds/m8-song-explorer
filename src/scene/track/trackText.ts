@@ -29,19 +29,19 @@ export class TrackTextBuilder {
   ) {}
 
   /**
-   * Chain and phrase labels, notes and instruments of one phrase instance. A transposed phrase
+   * Chain and phrase labels, notes and instruments of steps `from` to `to` (not included) of one phrase instance. A transposed phrase
    * gets its transpose under the phrase number ('+5', '-12'; the third character takes the
    * bracket's place) and, with playedNotes, the notes it plays in the transpose colour (or the scale colour when only the scale moved them).
    */
-  frontText(instance: PhraseInstance): RichText {
+  frontText(instance: PhraseInstance, from = 0, to = ROWS_PER_PHRASE): RichText {
     const { palette, layout } = this
     const { model }           = layout
     const steps               = model.phrases[instance.phrase]?.steps
     const semitones           = transposeSemitones(model.chains[instance.chain]?.rows[instance.chainRow]?.transpose)
     const instruments         = layout.effective.get(instance.key)
     const rich                = new RichText()
-    for (let s = 0; s < ROWS_PER_PHRASE; s += 1) {
-      if (s) rich.newLine()
+    for (let s = from; s < to; s += 1) {
+      if (s > from) rich.newLine()
       rich.add(s === 0 && instance.chainRow === 0 ? hex2(instance.chain) : '  ', palette.chainLabel).add(' ', palette.empty)
       if (s === 1 && semitones !== 0) rich.add(formatTranspose(semitones).padEnd(3), palette.transpose)
       else rich.add(s === 0 ? hex2(instance.phrase) : '  ', palette.phraseLabel).add(' ', palette.empty)
@@ -57,12 +57,12 @@ export class TrackTextBuilder {
     return rich
   }
 
-  /** Velocity, instrument and FX of each step, for the wall. */
-  sideText(steps: PhraseStep[] | undefined, repeats?: RepRow[][]): RichText {
+  /** Velocity, instrument and FX of steps `from` to `to` (not included), for the wall. */
+  sideText(steps: PhraseStep[] | undefined, repeats?: RepRow[][], from = 0, to = ROWS_PER_PHRASE): RichText {
     const { palette } = this
     const rich        = new RichText()
-    for (let s = 0; s < ROWS_PER_PHRASE; s += 1) {
-      if (s) rich.newLine()
+    for (let s = from; s < to; s += 1) {
+      if (s > from) rich.newLine()
       const step = steps?.[s]
       addValue(rich, hex2(step?.vel ?? null), step?.vel != null, palette.phrase.vel).add(' ', palette.empty)
       addValue(rich, hex2(step?.inst ?? null), step?.inst != null, palette.phrase.inst)

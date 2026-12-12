@@ -8,7 +8,7 @@ import type { Text } from 'troika-three-text'
 import { mix, type Palette } from '../../model/palette'
 import { FACE_HEADER, INST_CHARS, type InstrumentFace, MOD_CARD_CHARS, MOD_CARD_ROWS, MOD_CURVE_ROWS, type ModCard, type TextRole } from '../instrumentFace'
 import { CHAR_W, PANEL_CHARS, PANEL_COL_W, ROW_H } from '../layout'
-import { type ColoredRect, lineSegments, rectangles } from '../shapes'
+import { type ColoredRect, fadeOccluder, lineSegments, rectangles } from '../shapes'
 import { disposeText, makeText, RichText } from '../text'
 
 const BACKGROUND_OPACITY = 0.94
@@ -34,7 +34,7 @@ export const FACE_WIDTH        = PANEL_COL_W + PANEL_CHARS * CHAR_W + 0.9
 export const FACE_HEADER_WIDTH = INST_CHARS * CHAR_W + 0.65
 
 interface Fading {
-  material: { opacity: number }
+  material: { opacity: number; depthWrite: boolean }
   base    : number
 }
 
@@ -255,7 +255,7 @@ export class InstrumentFaceView {
    */
   setAlpha(alpha: number, backgroundAlpha: number, textOn: boolean, onTextReady: () => void): void {
     this.group.visible               = Math.max(alpha, backgroundAlpha) > 0.01
-    this.background.material.opacity = this.background.base * backgroundAlpha
+    fadeOccluder(this.background.material, this.background.base * backgroundAlpha)
     for (const { material, base } of this.fading) material.opacity = base * alpha
     const wanted = textOn && alpha > 0.01
     if (wanted && !this.text) {

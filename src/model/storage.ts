@@ -103,6 +103,19 @@ export function rememberSong(model: SongModel): void {
   writeJson('library', entries)
 }
 
+/** Drops a kept song by name (a name typed on the device on the way to another). */
+export function forgetSong(name: string): void {
+  const key     = songKey(name)
+  const entries = readLibrary()
+  const entry   = entries.find((kept) => kept.key === key)
+  if (!entry) return
+  dropFromLibrary(entry)
+  writeJson(
+    'library',
+    entries.filter((kept) => kept !== entry),
+  )
+}
+
 /** The kept songs, most recently kept first. */
 export function rememberedSongs(): SongModel[] {
   return readLibrary()

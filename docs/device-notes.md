@@ -195,6 +195,17 @@ What has been measured on a real M8, and what the explorer still takes from the 
   An exploration of that song read its 11 instruments, 11 tables and the groove with no warnings.
   It had no `GRV` / `GGR` / `SCA` / `SCG`, and table `HOP` (5), `THO` (3) and `TIC` (3).
 
+- Project view edits (2026-12-12, UNICORN): TEMPO stepped 160 → 161 → 160 with Edit+Right / Left
+  reached the explorer at once. Holding Edit on a letter of NAME opens a full on-screen keyboard
+  over the view (`1 2 3 ...`, `Q W E R T Y U I O P`, ..., `RANDOM      QWERTY>`, the cursor in
+  it at row 12); Edit+arrows move on it (a held arrow repeats), releasing Edit types the key and
+  the cursor goes to the next letter. A rename made that way (UNICORN → UNICOR_ → UNICORN) was
+  followed as this song renamed, not another song.
+- Selection mode (Shift held, then Option): on the Song view the song folds to one line per song
+  row and the block spans the song rows it selects; on the Chain view only the song row entered
+  from folds, one line per phrase; Option leaves it (copying the block) and the song unfolds. A
+  block on a trimmed table grows its panels down to the block's last row (table 0A, rows 3-A).
+
 ## Not yet checked on a device
 
 - Modulator drawings follow the manual's description, not the M8's output: the DRUM ENV outline

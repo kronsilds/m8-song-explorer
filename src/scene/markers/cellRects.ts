@@ -29,7 +29,9 @@ const fieldRect = (parent: CellRect['parent'], left: number, y: number, chars: n
 export function cellRects(layout: SongLayout, view: TrackView, selection: Selection, panelOf: (table: number) => Panel | undefined, settled = false): CellRect[] {
   switch (selection.kind) {
     case 'chain': {
-      const y = layout.rowY(selection.instance.row)
+      const y       = layout.rowY(selection.instance.row)
+      // Heights as shown now: a folded phrase is one line (see SongFold).
+      const phraseH = (first: number) => y - layout.rowBottomY(first + ROWS_PER_PHRASE - 1)
       // Song view cell: the whole chain (every phrase of its song row) and its own label.
       if (selection.view === 'song') {
         const phrases = layout.timeline.byTrack[selection.instance.track].filter((i) => i.songRow === selection.instance.songRow)
@@ -39,7 +41,7 @@ export function cellRects(layout: SongLayout, view: TrackView, selection: Select
           x     : FRONT_NOTES_X,
           y,
           w     : FRONT_NOTES_W,
-          h     : (last.row - selection.instance.row + ROWS_PER_PHRASE) * ROW_H
+          h     : phraseH(last.row)
         }, fieldRect(view.front, CHAIN_COL * CHAR_W, y, 2)]
       }
       // Chain view row: one phrase of the chain and the phrase label.
@@ -48,14 +50,14 @@ export function cellRects(layout: SongLayout, view: TrackView, selection: Select
         x     : FRONT_NOTES_X,
         y,
         w     : FRONT_NOTES_W,
-        h     : ROWS_PER_PHRASE * ROW_H
+        h     : phraseH(selection.instance.row)
       }, fieldRect(view.front, PHRASE_COL * CHAR_W, y, 2)]
       return [{
         parent: view.front,
         x     : FRONT_NOTES_X,
         y,
         w     : FRONT_NOTES_W,
-        h     : ROWS_PER_PHRASE * ROW_H
+        h     : phraseH(selection.instance.row)
       }, {
         parent: view.front,
         x     : -0.15,
@@ -63,6 +65,17 @@ export function cellRects(layout: SongLayout, view: TrackView, selection: Select
         w     : (NOTE_COL - 0.6) * CHAR_W,
         h     : ROW_H
       }]
+    }
+    // An empty song cell: its row of the front column and the chain label's place.
+    case 'songCell': {
+      const y = layout.songRowY(selection.songRow)
+      return [{
+        parent: view.front,
+        x     : FRONT_NOTES_X,
+        y,
+        w     : FRONT_NOTES_W,
+        h     : ROW_H
+      }, fieldRect(view.front, CHAIN_COL * CHAR_W, y, 2)]
     }
     case 'step': {
       const y   = layout.rowY(selection.instance.row + selection.step)

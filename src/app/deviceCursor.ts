@@ -10,7 +10,7 @@ import { cellAt, instrumentPage } from '../model/instrumentPage'
 import { TITLE_ROW } from '../model/screens'
 import { type Selection, selectionTrack } from '../model/selection'
 import { ROWS_PER_PHRASE, TRACKS } from '../model/song'
-import type { SongContext } from '../model/songContext'
+import { type SongContext, songCellPlace } from '../model/songContext'
 
 /** A place in a chain: a song cell or a phrase step. */
 type ChainPlace = Extract<Selection, { kind: 'chain' | 'step' }>
@@ -55,21 +55,22 @@ export class DeviceCursor {
           songRow: row,
           track
         }
-        const instance   = timeline.byTrack[track].find((i) => i.songRow === row && i.chainRow === 0)
-        return instance ? [{
-          kind: 'chain',
-          instance,
-          view: 'song'
-        }] : []
+        // An empty cell (or a chain with no phrases yet) is a place too, past the end of the song as well.
+        return [songCellPlace(song, row, track)]
       }
-      case 'chain':
+      case 'chain': {
         if (id == null || row == null) return []
         this.chainRow = row
-        return timeline.instances.filter((i) => i.chain === id && i.chainRow === row).map((instance) => ({
+        const rows    = timeline.instances.filter((i) => i.chain === id && i.chainRow === row).map((instance): Selection => ({
           kind: 'chain',
           instance,
           view: 'chain'
         }))
+        // A chain with no phrase at that row yet (a new one): the song cell it was entered from.
+        const cell    = this.songContext
+        if (rows.length === 0 && cell && song.model.song[cell.songRow]?.[cell.track] === id) return [songCellPlace(song, cell.songRow, cell.track)]
+        return rows
+      }
       case 'phrase': {
         if (id == null) return []
         // The '<' tells the repeats of a phrase in its chain apart; without it the last chain row stands.
@@ -160,20 +161,16 @@ export class DeviceCursor {
             column
           })))
         }
+        case 'songCell':
         case 'chain': {
-          const { instance } = place
-          if (place.view === 'song') {
+          // Song view: every cell of the block, the empty ones too.
+          if (place.kind === 'songCell' || place.view === 'song') {
             const tracks = GRID_FIELDS.song.flatMap((field, track) => (inBlock(field.x) ? [track] : []))
-            return rows(instance.songRow, 0xff).flatMap((songRow) => tracks.flatMap((track) => {
-              const first = timeline.byTrack[track].find((i) => i.songRow === songRow && i.chainRow === 0)
-              return first ? [{
-                kind    : 'chain',
-                instance: first,
-                view    : 'song'
-              } as const] : []
-            }))
+            const top    = place.kind === 'songCell' ? place.songRow : place.instance.songRow
+            return rows(top, 0xff).flatMap((songRow) => tracks.map((track) => songCellPlace(song, songRow, track)))
           }
-          const chainRows = new Set(rows(instance.chainRow, ROWS_PER_PHRASE - 1))
+          const { instance } = place
+          const chainRows    = new Set(rows(instance.chainRow, ROWS_PER_PHRASE - 1))
           return timeline.byTrack[instance.track]
             .filter((i) => i.songRow === instance.songRow && chainRows.has(i.chainRow))
             .map((i) => ({

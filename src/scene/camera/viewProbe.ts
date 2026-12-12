@@ -96,6 +96,12 @@ export class ViewProbe {
     return y
   }
 
+  /** Normalized screen x (-1 left to 1 right) of a point from the pose last aimed at; null behind the camera. */
+  ndcX(x: number, y: number, z = 0): number | null {
+    if (this.probePoint.set(x, y, z).applyMatrix4(this.probeCamera.matrixWorldInverse).z >= 0) return null
+    return this.probePoint.set(x, y, z).project(this.probeCamera).x
+  }
+
   /** The screen heights (normalized, -1 bottom to 1 top) that points span from `pose`. */
   screenHeights(pose: RigPose, points: Vector3[]): [low: number, high: number] {
     this.aim(pose)

@@ -59,19 +59,21 @@ export function makeText(rich: RichText, scale = 1): Text {
 }
 
 export interface TextBlock {
-  key   : string
-  parent: Object3D
-  x     : number
+  key     : string
+  parent  : Object3D
+  x       : number
   /** Top of the block. */
-  y     : number
-  z?    : number
+  y       : number
+  z?      : number
   /** Height downward from y, for the visibility test. */
-  height: number
+  height  : number
   /** Which fade the block follows: the front, a track's wall, or always shown. */
-  layer : 'front' | 'wall' | 'static'
-  track : number
-  scale?: number
-  build : () => RichText
+  layer   : 'front' | 'wall' | 'static'
+  track   : number
+  scale?  : number
+  /** A timeline row of the fold segment the block is drawn in (its parent moves with that segment). */
+  foldRow?: number
+  build   : () => RichText
 }
 
 interface LiveBlock {
@@ -96,6 +98,8 @@ export class TextPool {
   private readonly live = new Map<string, LiveBlock>()
   /** Called when a text finished laying out (to redraw). */
   onReady               : () => void = () => {}
+  /** Where a block is now, top and bottom (the song's fold moves blocks from where they are drawn). */
+  extentOf              : (block: TextBlock) => [top: number, bottom: number] = (block) => [block.y, block.y - block.height]
 
   /**
    * Takes a new set of blocks. With `keepLive` (the same song, redrawn after an edit), a live text
@@ -183,13 +187,14 @@ export class TextPool {
     const wanted : { block: TextBlock; alpha: number; distance: number }[] = []
     for (const block of this.blocks) {
       if (this.live.has(block.key)) continue
-      if (block.y - block.height >= yTop || block.y <= yBottom) continue
+      const [top, bottom] = this.extentOf(block)
+      if (bottom >= yTop || top <= yBottom) continue
       const alpha = alphaOf(block)
       if (alpha <= INVISIBLE_ALPHA) continue
       wanted.push({
         block,
         alpha,
-        distance: Math.abs(block.y - block.height / 2 - yCenter)
+        distance: Math.abs((top + bottom) / 2 - yCenter)
       })
     }
     wanted.sort((a, b) => a.distance - b.distance)
@@ -215,9 +220,10 @@ export class TextPool {
     let changed  = false
     const margin = (yTop - yBottom) * 0.25
     for (const [key, entry] of this.live) {
-      const { block } = entry
-      const alpha     = alphaOf(block)
-      const inRange   = block.y - block.height < yTop + margin && block.y > yBottom - margin
+      const { block }     = entry
+      const alpha         = alphaOf(block)
+      const [top, bottom] = this.extentOf(block)
+      const inRange       = bottom < yTop + margin && top > yBottom - margin
       if (!inRange || alpha <= INVISIBLE_ALPHA) {
         this.drop(key, entry)
         changed = true

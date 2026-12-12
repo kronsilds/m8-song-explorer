@@ -2,7 +2,7 @@ import { beforeEach, expect, test } from 'bun:test'
 import { matchesSong } from '../src/m8/screen/liveScreen'
 import { demoSong } from '../src/model/demo'
 import { projectScreen, songScreen } from '../src/model/screens'
-import { rememberedSongs, rememberSong, reviveSong } from '../src/model/storage'
+import { forgetSong, rememberedSongs, rememberSong, reviveSong } from '../src/model/storage'
 import { readSongFile } from '../src/ui/songFile'
 
 const screen = (lines: string[]) => ({
@@ -71,4 +71,14 @@ test('a partial song file is completed; a non-song is refused with a reason', as
   expect(bad.kind).toBe('invalid')
   const m8s = await readSongFile(new File([new Uint8Array([0x4d, 0x38, 0x56, 0xff])], 'c.m8s'))
   expect(m8s.kind === 'invalid' && m8s.reason).toContain('.m8s')
+})
+
+test('a name typed on the way to another is forgotten; the others stay', () => {
+  rememberSong(named('UNICORN'))
+  rememberSong(named('UNICORN2'))
+  rememberSong(named('UNICORN23'))
+  forgetSong('unicorn2')
+  expect(rememberedSongs().map((song) => song.name)).toEqual(['UNICORN23', 'UNICORN'])
+  forgetSong('NOT KEPT')
+  expect(rememberedSongs()).toHaveLength(2)
 })

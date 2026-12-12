@@ -12,6 +12,11 @@ export type Selection =
    * a Song view cell marks the whole chain, a Chain view row marks one phrase of it. Unset (a click): both labels.
    */
   | { kind: 'chain'; instance: PhraseInstance; view?: 'song' | 'chain' }
+  /**
+   * A song cell no phrase plays from: empty ('--'), or holding a chain with no phrases yet. Song
+   * rows past the end of the song are drawn as empty rows down to it.
+   */
+  | { kind: 'songCell'; songRow: number; track: number; chain: number | null }
   /** A table row cell, shown in the panel of `instrument` on `track`'s wall. */
   | { kind: 'table'; table: number; row: number; column: TableColumn; track: number; instrument: number | null }
   /** The header of an instrument / table panel. */
@@ -29,6 +34,8 @@ export function sameSelection(a: Selection | null, b: Selection | null): boolean
       return b.kind === 'step' && a.instance.key === b.instance.key && a.step === b.step && a.column === b.column
     case 'chain':
       return b.kind === 'chain' && a.instance.key === b.instance.key && a.view === b.view
+    case 'songCell':
+      return b.kind === 'songCell' && a.songRow === b.songRow && a.track === b.track && a.chain === b.chain
     case 'table':
       return b.kind === 'table' && a.table === b.table && a.row === b.row && a.column === b.column && a.track === b.track
     case 'instrument':

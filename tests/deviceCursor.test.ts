@@ -272,13 +272,14 @@ describe('the block the M8 selects (Shift+Option)', () => {
     expect(block(focus('phrase', 6, 14, 'note'), 2, 5, 4).length).toBe(4 * 2)
   })
 
-  test('on a Song view, covers the chains of the tracks and rows it spans', () => {
+  test('on a Song view, covers the cells of the tracks and rows it spans, the empty ones too', () => {
     // Tracks 1 and 2 (x 3 and 6), song rows 0 and 1: track 2 has no chain on row 1.
     const cells = block(focus('song', null, 0, 'track1'), 3, 8, 2)
-    expect(cells.map((cell) => (cell.kind === 'chain' ? [cell.instance.songRow, cell.instance.track, cell.view] : null))).toEqual([
+    expect(cells.map((cell) => (cell.kind === 'chain' ? [cell.instance.songRow, cell.instance.track, cell.view] : cell.kind === 'songCell' ? [cell.songRow, cell.track, 'empty'] : null))).toEqual([
       [0, 0, 'song'],
       [0, 1, 'song'],
-      [1, 0, 'song']
+      [1, 0, 'song'],
+      [1, 1, 'empty']
     ])
   })
 
@@ -289,5 +290,54 @@ describe('the block the M8 selects (Shift+Option)', () => {
     expect(cells.every((cell) => cell.kind === 'chain' && cell.view === 'chain')).toBe(true)
     expect(new Set(cells.map((cell) => (cell.kind === 'chain' ? cell.instance.chainRow : -1)))).toEqual(new Set([1, 2]))
     expect(cursor.blockOf(layout.song, [], focus('chain', 0, 1, 'phrase'))).toEqual([])
+  })
+})
+
+describe('the M8 cursor on an empty song cell', () => {
+  const layout = new SongLayout(buildSongContext(song))
+
+  test('is a place: a cell with no chain, in the song or past its end', () => {
+    const cursor = new DeviceCursor()
+    expect(cursor.placesOf(layout.song, layout.tracks, focus('song', null, 1, 'track2'))).toEqual([{
+      kind   : 'songCell',
+      songRow: 1,
+      track  : 1,
+      chain  : null
+    }])
+    expect(cursor.placesOf(layout.song, layout.tracks, focus('song', null, 0x12, 'track8'))).toEqual([{
+      kind   : 'songCell',
+      songRow: 0x12,
+      track  : 7,
+      chain  : null
+    }])
+    expect(cursor.songContext).toEqual({
+      songRow: 0x12,
+      track  : 7
+    })
+  })
+
+  test('in a new song, and on a new chain entered there: the song cell', () => {
+    const fresh  = emptyModel('device')
+    const empty  = buildSongContext(fresh)
+    const cursor = new DeviceCursor()
+    expect(cursor.placesOf(empty, [], focus('song', null, 3, 'track1'))).toEqual([{
+      kind   : 'songCell',
+      songRow: 3,
+      track  : 0,
+      chain  : null
+    }])
+    // Chain 00 typed in that cell, still with no phrases: the Song view and its Chain view mark the cell.
+    fresh.song[3]   = [0, null, null, null, null, null, null, null]
+    fresh.chains[0] = chain(0, [])
+    const typed     = buildSongContext(fresh)
+    const cell      : Selection = {
+      kind   : 'songCell',
+      songRow: 3,
+      track  : 0,
+      chain  : 0
+    }
+    expect(cursor.placesOf(typed, [], focus('song', null, 3, 'track1'))).toEqual([cell])
+    expect(cursor.placesOf(typed, [], focus('chain', 0, 0, 'phrase'))).toEqual([cell])
+    expect(cursor.preferred([cell])).toEqual(cell)
   })
 })

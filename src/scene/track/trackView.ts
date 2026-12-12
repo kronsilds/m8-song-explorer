@@ -3,7 +3,7 @@
 // zoomed out. The panel cards are their own module (panelCards); the view folds, fades and turns
 // the wall they sit on.
 
-import { Group, type InstancedMesh, type LineBasicMaterial, type LineSegments, type MeshBasicMaterial, Vector3 } from 'three'
+import { Color, Group, type InstancedMesh, type LineBasicMaterial, type LineSegments, type MeshBasicMaterial, type Object3D, Vector3 } from 'three'
 import { fxColumn } from '../../model/columns'
 import { transposeSemitones } from '../../model/music/harmony'
 import { repeatLanes, repeatRuns } from '../../model/music/repeats'
@@ -27,15 +27,17 @@ import {
   type TrackLayout,
   WALL_HINGE,
 } from '../layout'
-import { type ColoredRect, lineSegments, rectangles } from '../shapes'
+import { fadeOccluder, lineSegments, smoothstep } from '../shapes'
 import type { TextBlock } from '../text'
+import { FoldedLines, type FoldedRect, FoldedRects, FoldGroups } from './foldedParts'
 import { LinkLines, linkStart, slideFor } from './linkLines'
 import { BAR_HEIGHT, BAR_INSET, type CarriedPanel, PanelCards, type PanelFace } from './panelCards'
 import { type ButtonState, type HeaderButtonKind, TrackHeader } from './trackHeader'
 import { TrackTextBuilder } from './trackText'
 
 const PHRASE_HEIGHT = ROWS_PER_PHRASE * ROW_H
-const SHADE_OPACITY = 0.9
+/** Opaque enough to hide its own track's far side (see fadeOccluder), and to let the tracks behind show through a little. */
+const SHADE_OPACITY = 0.78
 
 /** The notes column of the front, with a little room around it. */
 export const FRONT_NOTES_X = NOTE_COL * CHAR_W - 0.25
@@ -61,9 +63,11 @@ type FadeKind = 'front' | 'side' | 'panels' | 'links'
 
 /** A material whose opacity follows a fade. */
 interface FadingMaterial {
-  material: { opacity: number }
+  material: { opacity: number; depthWrite: boolean }
   base    : number
   kind    : FadeKind
+  /** A background: it hides what stands behind it while opaque enough (see fadeOccluder). */
+  occludes: boolean
 }
 
 export class TrackView {
@@ -98,6 +102,16 @@ export class TrackView {
   private readonly wallMaterials  : FadingMaterial[] = []
   private frontBars!              : InstancedMesh
   private wallBars!               : InstancedMesh
+  /** The front and the step details drawn flat in fold segments (see buildPhrases). */
+  private readonly frontParts     = new FoldGroups(this.front)
+  private readonly sideParts      = new FoldGroups(this.side)
+  private frontShades!            : FoldedRects
+  private wallShades!             : FoldedRects
+  private noteBars!               : FoldedRects
+  private fxBars!                 : FoldedRects
+  private tree!                   : FoldedLines
+  /** How much the panels and links show for the song's fold (they fade out as it folds). */
+  private foldFade                = 1
   private barsAlpha               = 0
   /** How far the wall is turned from the front (radians). */
   private wallAngle               : number
@@ -173,68 +187,73 @@ export class TrackView {
     this.placeWall()
   }
 
-  /** Shaded phrase backgrounds, beat rows, the chain / phrase tree, note and FX bars, and the text blocks. */
+  /**
+   * Shaded phrase backgrounds, beat rows, the chain / phrase tree, note and FX bars, and the text
+   * blocks. All drawn flat, each part in its fold segment (a phrase's head row, its body): the
+   * song's fold moves them (see applyFold).
+   */
   private buildPhrases(): void {
     const { layout, track, palette } = this
-    const { model }                  = layout
-    const frontShades                : ColoredRect[] = []
-    const wallShades                 : ColoredRect[] = []
-    const noteBars                   : ColoredRect[] = []
-    const fxBars                     : ColoredRect[] = []
+    const { model, fold }            = layout
+    const frontShades                : FoldedRect[] = []
+    const wallShades                 : FoldedRect[] = []
+    const noteBars                   : FoldedRect[] = []
+    const fxBars                     : FoldedRect[] = []
     const tree                       : number[] = []
     const shades                     = [palette.panel, mix(palette.panel, palette.background, 0.55)]
     const beat                       = mix(palette.panel, palette.label, 0.07)
 
     track.instances.forEach((instance, i) => {
-      const y     = layout.rowY(instance.row)
+      const y     = layout.flatRowY(instance.row)
       const shade = shades[i % 2]
-      frontShades.push({
-        x    : FRONT_NOTES_X,
-        y    : y - 0.05,
-        w    : FRONT_NOTES_W,
-        h    : PHRASE_HEIGHT - 0.1,
-        z    : -0.05,
-        color: shade
-      })
-      wallShades.push({
-        x    : WALL_STEPS_U,
-        y    : y - 0.05,
-        w    : WALL_STEPS_W,
-        h    : PHRASE_HEIGHT - 0.1,
-        z    : -0.05,
-        color: shade
-      })
-      for (let s = 0; s < ROWS_PER_PHRASE; s += 4) {
-        frontShades.push({
-          x    : FRONT_NOTES_X,
-          y    : y - s * ROW_H,
-          w    : FRONT_NOTES_W,
-          h    : ROW_H,
-          z    : -0.04,
-          color: beat
+      // The shade in two: the head row and the body, which fold apart.
+      for (const [x, w, list] of [[FRONT_NOTES_X, FRONT_NOTES_W, frontShades], [WALL_STEPS_U, WALL_STEPS_W, wallShades]] as const) {
+        list.push({
+          x,
+          y    : y - 0.05,
+          w,
+          h    : ROW_H - 0.05,
+          z    : -0.05,
+          color: shade,
+          row  : instance.row
+        }, {
+          x,
+          y    : y - ROW_H,
+          w,
+          h    : PHRASE_HEIGHT - ROW_H - 0.05,
+          z    : -0.05,
+          color: shade,
+          row  : instance.row + 1
         })
-        wallShades.push({
-          x    : WALL_STEPS_U,
-          y    : y - s * ROW_H,
-          w    : WALL_STEPS_W,
-          h    : ROW_H,
-          z    : -0.04,
-          color: beat
-        })
+        for (let s = 0; s < ROWS_PER_PHRASE; s += 4) {
+          list.push({
+            x,
+            y    : y - s * ROW_H,
+            w,
+            h    : ROW_H,
+            z    : -0.04,
+            color: beat,
+            row  : instance.row + s
+          })
+        }
       }
       tree.push(...this.treeBrackets(model, instance, y))
 
-      // A REP's wedge: a thin strip beside its lane over the rows it covers.
+      // A REP's wedge: a thin strip beside its lane over the rows it covers (cut after the head row, which folds apart).
       repeatLanes(layout.song).get(instance.key)?.forEach((rows, lane) => {
         for (const [first, last] of repeatRuns(rows)) {
-          wallShades.push({
-            x    : SIDE_U0 + SIDE_FIELDS[fxColumn(lane, 'cmd')][0] * CHAR_W - 0.17,
-            y    : y - first * ROW_H - BAR_INSET,
-            w    : 0.07,
-            h    : (last - first + 1) * ROW_H - 2 * BAR_INSET,
-            z    : 0.01,
-            color: palette.repeat
-          })
+          const runs = first === 0 && last > 0 ? [[0, 0], [1, last]] : [[first, last]]
+          for (const [from, to] of runs) {
+            wallShades.push({
+              x    : SIDE_U0 + SIDE_FIELDS[fxColumn(lane, 'cmd')][0] * CHAR_W - 0.17,
+              y    : y - from * ROW_H - BAR_INSET,
+              w    : 0.07,
+              h    : (to - from + 1) * ROW_H - 2 * BAR_INSET,
+              z    : 0.01,
+              color: palette.repeat,
+              row  : instance.row + from
+            })
+          }
         }
       })
       const steps = model.phrases[instance.phrase]?.steps
@@ -247,7 +266,8 @@ export class TrackView {
             w    : 3 * CHAR_W,
             h    : BAR_HEIGHT,
             z    : 0.02,
-            color: velocityColor(palette, step.vel)
+            color: velocityColor(palette, step.vel),
+            row  : instance.row + s
           })
         }
         step.fx.forEach((fx, lane) => {
@@ -259,40 +279,72 @@ export class TrackView {
             w    : 5 * CHAR_W,
             h    : BAR_HEIGHT,
             z    : 0.02,
-            color: palette.phrase[column].filled
+            color: palette.phrase[column].filled,
+            row  : instance.row + s
           })
         })
       })
 
-      const block = {
-        y,
-        height: PHRASE_HEIGHT,
-        track : track.track
+      // The text in two blocks too: the head row and the body.
+      for (const [from, to] of [[0, 1], [1, ROWS_PER_PHRASE]] as const) {
+        const row   = instance.row + from
+        const block = {
+          y      : y - from * ROW_H,
+          height : (to - from) * ROW_H,
+          track  : track.track,
+          foldRow: row
+        }
+        this.blocks.push({
+          ...block,
+          key   : `f:${instance.key}:${from}`,
+          parent: this.frontParts.at(fold, row),
+          x     : 0,
+          layer : 'front',
+          build : () => this.text.frontText(instance, from, to)
+        }, {
+          ...block,
+          key   : `w:${instance.key}:${from}`,
+          parent: this.sideParts.at(fold, row),
+          x     : SIDE_U0,
+          layer : 'wall',
+          build : () => this.text.sideText(this.layout.model.phrases[instance.phrase]?.steps, repeatLanes(this.layout.song).get(instance.key), from, to)
+        })
       }
-      this.blocks.push({
-        ...block,
-        key   : `f:${instance.key}`,
-        parent: this.front,
-        x     : 0,
-        layer : 'front',
-        build : () => this.text.frontText(instance)
-      }, {
-        ...block,
-        key   : `w:${instance.key}`,
-        parent: this.side,
-        x     : SIDE_U0,
-        layer : 'wall',
-        build : () => this.text.sideText(this.layout.model.phrases[instance.phrase]?.steps, repeatLanes(this.layout.song).get(instance.key))
-      })
     })
 
-    this.front.add(this.fadesWith(rectangles(frontShades, SHADE_OPACITY), 'front'))
-    this.front.add(this.fadesWith(lineSegments(tree, palette.bracket, SHADE_OPACITY), 'front'))
-    this.side.add(this.fadesWith(rectangles(wallShades, SHADE_OPACITY), 'side'))
-    this.frontBars = rectangles(noteBars, 0)
-    this.wallBars  = rectangles(fxBars, 0)
+    this.frontShades = new FoldedRects(frontShades, SHADE_OPACITY)
+    this.wallShades  = new FoldedRects(wallShades, SHADE_OPACITY)
+    this.tree        = new FoldedLines(fold, tree, palette.bracket, SHADE_OPACITY)
+    this.noteBars    = new FoldedRects(noteBars, 0)
+    this.fxBars      = new FoldedRects(fxBars, 0)
+    this.frontBars   = this.noteBars.mesh
+    this.wallBars    = this.fxBars.mesh
+    this.front.add(this.fadesWith(this.frontShades.mesh, 'front', true))
+    this.front.add(this.fadesWith(this.tree.lines, 'front'))
+    this.side.add(this.fadesWith(this.wallShades.mesh, 'side', true))
     this.front.add(this.frontBars)
     this.side.add(this.fadesWith(this.wallBars, 'side'))
+    if (fold.active) this.applyFold()
+  }
+
+  /** The front's group that timeline row `row` is drawn in, flat (it moves with the song's fold). */
+  frontAt(row: number): Object3D {
+    return this.frontParts.at(this.layout.fold, row)
+  }
+
+  /**
+   * Moves what the track draws with the song's fold: its phrases fold like the song's rows; the
+   * panels and links, which stand for rows that fold away, fade out.
+   */
+  applyFold(): void {
+    const { fold } = this.layout
+    const back     = new Color(this.palette.background)
+    this.frontParts.apply(fold)
+    this.sideParts.apply(fold)
+    for (const rects of [this.frontShades, this.wallShades, this.noteBars, this.fxBars]) rects.apply(fold, back)
+    this.tree.apply(fold, back)
+    this.foldFade = 1 - smoothstep(0, 0.4, fold.amount)
+    this.setFolds(this.sideAlpha, this.panelsAlpha, this.slide)
   }
 
   /**
@@ -311,7 +363,7 @@ export class TrackView {
     points.push(phraseX, top, 0, phraseX + 0.35, top, 0)
     if (instance.chainRow === 0) {
       const sameSongRow = this.track.instances.filter((other) => other.songRow === instance.songRow)
-      const chainBottom = this.layout.rowY(sameSongRow[sameSongRow.length - 1].row) - PHRASE_HEIGHT + 0.3
+      const chainBottom = this.layout.flatRowY(sameSongRow[sameSongRow.length - 1].row) - PHRASE_HEIGHT + 0.3
       const chainX      = (CHAIN_COL + 2.45) * CHAR_W
       points.push(chainX, top, 0, chainX, chainBottom, 0, chainX, top, 0, chainX + 0.35, top, 0)
     }
@@ -319,19 +371,26 @@ export class TrackView {
   }
 
   /** Registers an object's material so its opacity follows a fade. */
-  private fadesWith<T extends LineSegments | InstancedMesh>(object: T, kind: FadeKind): T {
+  private fadesWith<T extends LineSegments | InstancedMesh>(object: T, kind: FadeKind, occludes = false): T {
     const material = object.material as LineBasicMaterial
     ;(kind === 'front' ? this.frontMaterials : this.wallMaterials).push({
       material,
       base: material.opacity,
-      kind
+      kind,
+      occludes
     })
     return object
   }
 
+  /** Sets a faded material's opacity; a background also hides what is behind it while opaque enough. */
+  private static fade({ material, base, occludes }: FadingMaterial, alpha: number): void {
+    if (occludes) fadeOccluder(material, base * alpha)
+    else material.opacity = base * alpha
+  }
+
   /** Start (step cell) and end (panel title) of a link, in wall coordinates. */
   linkEnds(row: number, col: number, panelY: number, panelU: number, fx: number): [Vector3, Vector3] {
-    const y        = this.layout.rowY(row) - ROW_H / 2
+    const y        = this.layout.flatRowY(row) - ROW_H / 2
     const [u, out] = linkStart(col, fx, slideFor(fx), this.wallAngle)
     return [new Vector3(u, y, out + 0.05), new Vector3(panelU - 0.5, panelY - ROW_H * 0.5, 0.05)]
   }
@@ -344,18 +403,19 @@ export class TrackView {
     this.sideAlpha    = side
     this.panelsAlpha  = panels
     this.wall.visible = this.wallAlpha > 0.01
+    const shown       = panels * this.foldFade
     this.side.visible = side > 0.01
     if (slide !== this.slide) {
       this.slide = slide
       this.placeWall()
     }
     const alphas: Record<FadeKind, number> = {
-      front: this.frontAlpha,
+      front : this.frontAlpha,
       side,
-      panels,
-      links: panels
+      panels: shown,
+      links : shown
     }
-    for (const { material, base, kind } of this.wallMaterials) material.opacity = base * alphas[kind]
+    for (const entry of this.wallMaterials) TrackView.fade(entry, alphas[entry.kind])
     this.applyFades()
   }
 
@@ -363,7 +423,7 @@ export class TrackView {
   setFrontAlpha(alpha: number): void {
     this.frontAlpha    = alpha
     this.front.visible = alpha > 0.01
-    for (const { material, base } of this.frontMaterials) material.opacity = base * alpha
+    for (const entry of this.frontMaterials) TrackView.fade(entry, alpha)
     this.applyFades()
   }
 
@@ -376,7 +436,7 @@ export class TrackView {
   private applyFades(): void {
     ;(this.frontBars.material as MeshBasicMaterial).opacity = this.barsAlpha * this.frontAlpha
     ;(this.wallBars.material as MeshBasicMaterial).opacity  = this.barsAlpha * this.sideAlpha
-    this.cards.fadeBars(this.barsAlpha, this.panelsAlpha)
+    this.cards.fadeBars(this.barsAlpha, this.panelsAlpha * this.foldFade)
     this.header?.setFade(this.frontAlpha, this.sideAlpha, this.panelsAlpha)
   }
 
@@ -417,7 +477,7 @@ export class TrackView {
   /** Eases the panel cards (see PanelCards.update); returns true while anything is still moving. */
   updatePanels(dt: number, textOn: boolean): boolean {
     return this.cards.update(dt, textOn, {
-      panelsAlpha : this.panelsAlpha,
+      panelsAlpha : this.panelsAlpha * this.foldFade,
       barsAlpha   : this.barsAlpha,
       wallAngle   : this.wallAngle,
       panelCeiling: this.panelCeiling
@@ -426,7 +486,7 @@ export class TrackView {
 
   /** Redraws the thin links for the view [yBottom, yTop]; returns true when redrawn. */
   updateLinks(yTop: number, yBottom: number): boolean {
-    return this.links.update(yTop, yBottom, this.sideAlpha, this.slide, this.wallAngle)
+    return this.links.update(yTop, yBottom, this.sideAlpha * this.foldFade, this.slide, this.wallAngle)
   }
 
   // ---------------------------------------------------------------------------

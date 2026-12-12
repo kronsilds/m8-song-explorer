@@ -53,8 +53,15 @@ Each large part is a small front that hands its work to parts with one job each:
   `camera/viewProbe.ts`, what the view centres on `camera/viewFocus.ts`; the folds
   `track/wallFolds.ts`, where tracks stand `track/placement.ts`, panel faces
   `track/panelFaces.ts`; the marks `markers/highlights.ts` and `markers/playbackMarks.ts`; the
-  arrow keys `input/selectionMoves.ts`. `scene/content.ts` is what they read: the layout, the
+  arrow keys `input/selectionMoves.ts`; the draw order of the tracks (far to near, each whole) and
+  the rows seen on every track `track/drawOrder.ts`. `scene/content.ts` is what they read: the layout, the
   track views, the wall angle.
+- `scene/fold.ts` (`SongFold`, `layout.fold`) folds the song like an accordion (the M8's selection
+  mode, or key G): each phrase is a head row and a 15-row body drawn flat in fold segments
+  (`track/foldedParts.ts`) that the fold's matrices move; `layout.rowY` is where a row is now,
+  `flatRowY` where it is drawn. `app/liveSync.ts` (`foldForSelection`) says what folds.
+- Song rows past the end of the song (a new song, the cursor below the last row) are drawn by
+  `markers/emptySongRows.ts`.
 - `scene/track/trackView.ts` draws a track's column, wall and header; its panel cards are
   `track/panelCards.ts`.
 - `scene/layout.ts` (`SongLayout`) places the song (bands, rows, panels, links); which panels a

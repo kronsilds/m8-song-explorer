@@ -19,8 +19,8 @@ import type { ViewProbe } from './viewProbe'
 export const VIEW_BOTTOM_NDC = -0.92
 /** Turned between these yaws, the view may reach a little further past the last track. */
 const TURN_YAWS              = [MathUtils.degToRad(5), MathUtils.degToRad(24)] as const
-/** Turned further than this, the track in the middle of the view guides the headers' height. */
-const TURNED_YAW             = MathUtils.degToRad(15)
+/** A track's header counts fully in the headers' height inside this screen width (normalized), and not at all past the second: it fades out of the mean as it leaves the view. */
+const HEADER_EDGE_NDC        = [0.7, 1.05] as const
 /** Pixels between the HUD and the headers' top edge. */
 const HEADER_GAP_PX          = 8
 /** The headers never show lower on the screen than this (normalized height, -1 bottom to 1 top: a third of the way down). */
@@ -62,28 +62,37 @@ export class StickyHeaders {
     return true
   }
 
-  /** The tracks that guide the header height: the focused one (chosen, followed, selected or turned to), else all of them. */
-  private guideTracks(pose: RigPose): number[] {
-    const focused = this.focus.chosen() || pose.yaw > TURNED_YAW
-    return focused ? [this.focus.track()] : this.content.trackViews.map((_, track) => track)
+  /**
+   * The world height at which the track headers in view show on the screen line `ndcY`: the
+   * mean over the tracks whose column is in view, each fading out of it near the screen's edges,
+   * so the headers glide rather than jump as the view moves (turned, each track would want
+   * another height). With none in view, the focused track's. `settled` places the tracks where
+   * their columns will be once the walls have moved.
+   */
+  private headersHeight(pose: RigPose, ndcY: number, settled: boolean): number {
+    const { probe, placement } = this
+    probe.aim(pose)
+    const columnX = (track: number) => (settled ? placement.settledX(track) : placement.frontX(track)) + FRONT_W / 2
+    let sum       = 0
+    let weights   = 0
+    this.content.trackViews.forEach((_, track) => {
+      const x      = columnX(track)
+      const y      = probe.heightAt(pose, x, ndcY)
+      const across = probe.ndcX(x, y)
+      if (across == null) return
+      const weight = 1 - smoothstep(HEADER_EDGE_NDC[0], HEADER_EDGE_NDC[1], Math.abs(across))
+      sum          += weight * y
+      weights      += weight
+    })
+    if (weights > 1e-3) return sum / weights
+    return probe.heightAt(pose, columnX(this.focus.track()), ndcY)
   }
 
-  /**
-   * World height of the headers' top edge for a pose: the one at which the guide track's
-   * header shows right under the HUD (the other tracks share its height). With no track
-   * focused, the mean over every track. `settled` places the tracks where their columns will
-   * be once the walls have moved.
-   */
+  /** World height of the headers' top edge for a pose: the headers in view show right under the HUD (see headersHeight). */
   private headerTopEdge(pose: RigPose, settled: boolean): number {
     const height = this.probe.height
     const ndcTop = height > 0 ? 1 - (2 * (this.topInset + HEADER_GAP_PX)) / height : 0.82
-    this.probe.aim(pose)
-    const tracks = this.guideTracks(pose)
-    let sum      = 0
-    for (const track of tracks) {
-      sum += this.probe.heightAt(pose, (settled ? this.placement.settledX(track) : this.placement.frontX(track)) + FRONT_W / 2, ndcTop)
-    }
-    return sum / tracks.length
+    return this.headersHeight(pose, ndcTop, settled)
   }
 
   /**
@@ -124,11 +133,7 @@ export class StickyHeaders {
     const restTop                   = layout ? layout.headerRestY + HEADER_TOP : null
     if (restTop == null || probe.height <= 0) return
     // Scrolling moves everything alike: the highest target puts the resting headers' top edge on that line of the screen.
-    probe.aim(goal)
-    const tracks = this.guideTracks(goal)
-    let shown    = 0
-    for (const track of tracks) shown += probe.heightAt(goal, placement.settledX(track) + FRONT_W / 2, HEADER_LOWEST_NDC)
-    rig.bounds.maxY = goal.target.y + restTop - shown / tracks.length
+    rig.bounds.maxY = goal.target.y + restTop - this.headersHeight(goal, HEADER_LOWEST_NDC, true)
     // A song shorter than the view: its top wins.
     rig.bounds.minY = Math.min(layout?.bottomY ?? rig.bounds.minY, rig.bounds.maxY)
   }

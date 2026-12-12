@@ -203,8 +203,32 @@ const ABSORBERS: Partial<Record<ScreenView['kind'], (model: SongModel, view: Scr
 }
 
 /** The Project view's TRANSPOSE, GROOVE and SCALE (number and key). */
-function absorbProject(model: SongModel, project: NonNullable<ReturnType<typeof readProject>>): boolean {
+/**
+ * Whether the M8's cursor is on the Project view's NAME row, where a new name is typed one letter
+ * at a time. A name that changes there is this song renamed, not another song loaded.
+ */
+export function cursorOnProjectName(state: Pick<M8State, 'cursorPos'>, screen: M8Screen): boolean {
+  if (!state.cursorPos || !readProject(screen)) return false
+  return /^\s*NAME\b/i.test(screen.lines[state.cursorPos.y] ?? '')
+}
+
+/**
+ * Whether the M8 shows its on-screen keyboard: held Edit on a letter of a name opens it over the
+ * view (rows of '1 2 3 ...', 'Q W E R T Y ...', and RANDOM / QWERTY>); Edit+arrows pick a key and
+ * releasing Edit types it, then the cursor goes to the next letter (device-checked 2026-12-12).
+ */
+export const nameKeyboardShown = (screen: M8Screen): boolean => screen.lines.some((line) => /Q W E R T Y U I O P/i.test(line))
+
+function absorbProject(model: SongModel, project: NonNullable<ReturnType<typeof readProject>>, rename: boolean): boolean {
   let changed = false
+  if (project.tempo != null && model.tempo !== project.tempo) {
+    model.tempo = project.tempo
+    changed     = true
+  }
+  if (rename && project.name != null && model.name !== project.name) {
+    model.name = project.name
+    changed    = true
+  }
   const set   = <K extends 'projectTranspose' | 'projectGroove' | 'projectScale' | 'projectKey'>(field: K, value: number | null): void => {
     if (value == null || model[field] === value) return
     model[field] = value
@@ -219,12 +243,13 @@ function absorbProject(model: SongModel, project: NonNullable<ReturnType<typeof 
 
 /**
  * Folds a fully drawn song / chain / phrase / table / instrument / modulators / groove / scale screen, or the
- * Project view's TRANSPOSE, GROOVE and SCALE, into the model. Returns what changed (the M8 was edited since the
+ * Project view's TEMPO, TRANSPOSE, GROOVE and SCALE, into the model; its NAME too with `rename` (the name was
+ * typed on the device, see cursorOnProjectName). Returns what changed (the M8 was edited since the
  * exploration), null when nothing did.
  */
-export function absorbEdit(model: SongModel, screen: M8Screen): DeviceEdit | null {
+export function absorbEdit(model: SongModel, screen: M8Screen, rename = false): DeviceEdit | null {
   const project = readProject(screen)
-  if (project) return absorbProject(model, project) ? {
+  if (project) return absorbProject(model, project, rename) ? {
     kind: 'project',
     id  : null
   } : null

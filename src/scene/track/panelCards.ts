@@ -21,7 +21,7 @@ import {
   TITLE_ROWS,
   type TrackLayout,
 } from '../layout'
-import { type ColoredRect, easeFactor, rectangles, smoothstep } from '../shapes'
+import { type ColoredRect, easeFactor, fadeOccluder, rectangles, smoothstep } from '../shapes'
 import { disposeText, makeText, RichText, showsRich } from '../text'
 import { FACE_HEADER_WIDTH, FACE_WIDTH, InstrumentFaceView } from './instrumentFaceView'
 import type { TrackTextBuilder } from './trackText'
@@ -511,7 +511,7 @@ export class PanelCards {
     const back              = alpha * (1 - smoothstep(0.5, 1, fade))
     const content           = this.frame.panelsAlpha * tableContentAlpha(view.panel)
     view.tableFrame.visible = back > 0.01
-    view.background.opacity = PANEL_BACKGROUND_OPACITY * back
+    fadeOccluder(view.background, PANEL_BACKGROUND_OPACITY * back)
     view.bars.opacity       = this.frame.barsAlpha * content * barsShown(view)
     this.updatePanelText(view, textOn && content > 0.01, content)
   }
@@ -573,7 +573,7 @@ export class PanelCards {
     if (!tab) return
     const label = this.shownFace(view.panel) === 'inst' ? '‹ TABLE' : 'INST ›'
     tab.group.position.set(width - TAB_CHARS * CHAR_W, FACE_PAD_TOP, 0)
-    tab.background.opacity = PANEL_BACKGROUND_OPACITY * alpha
+    fadeOccluder(tab.background, PANEL_BACKGROUND_OPACITY * alpha)
     const wanted           = textOn && alpha > 0.01
     if (tab.text && (!wanted || tab.label !== label)) {
       disposeText(tab.text)

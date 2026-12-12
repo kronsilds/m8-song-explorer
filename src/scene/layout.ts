@@ -8,8 +8,8 @@ import { fxColumn } from '../model/columns'
 import type { ScaleMap } from '../model/music/harmony'
 import type { Selection } from '../model/selection'
 import { allFxCells, fxValues, ROWS_PER_PHRASE, ROWS_PER_TABLE, type SongModel, TRACKS } from '../model/song'
-import type { SongContext } from '../model/songContext'
-import { instanceAt, type PhraseInstance, type Timeline } from '../model/timeline'
+import { type SongContext, songCellPlace } from '../model/songContext'
+import { EMPTY_BAND_ROWS, instanceAt, type PhraseInstance, type Timeline } from '../model/timeline'
 import {
   BAND_GAP,
   DEFAULT_PANEL_COLS,
@@ -27,6 +27,7 @@ import {
   type UseSpan,
   wallLength,
 } from './dimensions'
+import { SongFold } from './fold'
 import { type InstrumentFace, layoutInstrumentFace } from './instrumentFace'
 import { PanelStacks } from './panelStacks'
 
@@ -98,18 +99,23 @@ export interface ShownPanel {
 
 export class SongLayout {
   /** What is laid out; model, timeline, effective and scales are its parts, kept at hand. */
-  readonly song          : SongContext
-  readonly model         : SongModel
-  readonly timeline      : Timeline
-  /** Top y of each song band. */
-  readonly bandTop       : number[]
-  readonly tracks        : TrackLayout[]
+  readonly song                  : SongContext
+  readonly model                 : SongModel
+  readonly timeline              : Timeline
+  /** Top y of each song band, drawn flat (unfolded). */
+  readonly bandTop               : number[]
+  /** The song folded like an accordion (M8 selection mode): where each part of it is now. */
+  readonly fold                  : SongFold
+  readonly tracks                : TrackLayout[]
   /** The instrument each step plays, per instance key (see effectiveInstruments). */
-  readonly effective     : SongContext['effective']
+  readonly effective             : SongContext['effective']
   /** The scale each track plays with along the song. */
-  readonly scales        : ScaleMap
-  readonly bottomY       : number
-  private readonly faces = new Map<number, InstrumentFace>()
+  readonly scales                : ScaleMap
+  /** Bottom of the song's rows and of the panels below them, without the empty rows past the end. */
+  private readonly contentBottom : number
+  /** Last song row drawn: past the end of the song, empty rows down to it are drawn (see showEmptyRowsTo). */
+  private lastShownRow           : number
+  private readonly faces         = new Map<number, InstrumentFace>()
 
   /** Tables show only their rows down to the last with content (an empty one its title lines); false: all 16. */
   trimTables             : boolean
@@ -125,6 +131,7 @@ export class SongLayout {
     this.effective  = song.effective
     this.scales     = song.scales
     this.bandTop    = this.timeline.bands.map((band, i) => -(band.row * ROW_H + i * BAND_GAP))
+    this.fold       = new SongFold(this.timeline.bands, this.bandTop)
     const lastBand  = this.timeline.bands.length - 1
     let bottomY     = lastBand >= 0 ? this.bandTop[lastBand] - this.timeline.bands[lastBand].length * ROW_H : 0
     this.tracks     = Array.from({ length: TRACKS }, (_, track) => this.layoutTrack(track))
@@ -132,8 +139,53 @@ export class SongLayout {
     for (const track of this.tracks) {
       for (const panel of track.panels) bottomY = Math.min(bottomY, panel.naturalY - PANEL_ROWS * ROW_H - PANEL_SPAN * 0.5)
     }
-    this.bottomY = bottomY
-    this.stacks  = new PanelStacks(this.tracks, (row) => this.rowY(row))
+    this.contentBottom = bottomY
+    this.lastShownRow  = this.timeline.bands.length - 1
+    this.stacks        = new PanelStacks(this.tracks, (row) => this.flatRowY(row))
+  }
+
+  /** Lowest point the view may scroll to: the song and its panels, and the empty rows drawn past its end. */
+  get bottomY(): number {
+    const empty = this.emptyRows
+    const rows  = empty ? this.songRowY(empty.to) - EMPTY_BAND_ROWS * ROW_H : Number.POSITIVE_INFINITY
+    // Folded, the panels are put away: the song's rows end it.
+    if (this.fold.active) return Math.min(rows, this.fold.frames[this.fold.tail.index].y + BAND_GAP - ROW_H)
+    return Math.min(this.contentBottom, rows)
+  }
+
+  /**
+   * Draws the song rows past the end of the song down to `songRow` as empty rows (the M8 has 256),
+   * none for -1 or a row in the song; true when that changed.
+   */
+  showEmptyRowsTo(songRow: number): boolean {
+    const last = Math.max(this.timeline.bands.length - 1, Math.min(songRow, 0xff))
+    if (last === this.lastShownRow) return false
+    this.lastShownRow = last
+    return true
+  }
+
+  /** The song rows past the end of the song drawn as empty rows; null when none are. */
+  get emptyRows(): { from: number; to: number } | null {
+    const from = this.timeline.bands.length
+    return this.lastShownRow >= from ? {
+      from,
+      to: this.lastShownRow
+    } : null
+  }
+
+  /**
+   * Top y of a song row now (folded or not). One past the end of the song is an empty row, as a
+   * blank song row is (EMPTY_BAND_ROWS high, a band gap above).
+   */
+  songRowY(songRow: number): number {
+    return this.fold.songRowY(songRow)
+  }
+
+  /** Top y of a song row drawn flat (unfolded); past the end of the song, in the fold's tail. */
+  flatSongRowY(songRow: number): number {
+    const bands = this.timeline.bands
+    if (songRow < bands.length) return this.bandTop[songRow]
+    return this.fold.flatEnd - (songRow - bands.length) * (EMPTY_BAND_ROWS * ROW_H + BAND_GAP)
   }
 
   /**
@@ -158,6 +210,7 @@ export class SongLayout {
    */
   adoptState(previous: SongLayout): void {
     this.stacks.adopt(previous.stacks)
+    this.fold.adopt(previous.fold)
     for (const lanes of this.tracks) {
       const before = new Map((previous.tracks[lanes.track]?.panels ?? []).map((panel) => [panel.table, panel]))
       for (const panel of lanes.panels) {
@@ -185,7 +238,7 @@ export class SongLayout {
       chains.add(instance.chain)
       const effective = this.effective.get(instance.key) ?? []
       for (const id of effective) if (id != null) instruments.add(id)
-      return [instance.key, instance.row, this.rowY(instance.row), instance.phrase, instance.chain, instance.chainRow, instance.songRow, effective]
+      return [instance.key, instance.row, this.flatRowY(instance.row), instance.phrase, instance.chain, instance.chainRow, instance.songRow, effective]
     })
     for (const panel of lanes.panels) if (panel.instrument != null) instruments.add(panel.instrument)
     const panels = lanes.panels.map((panel) => [panel.table, panel.instrument, panel.row, panel.lastRow, panel.contentRows, panel.spans, model.tables[panel.table] ?? null])
@@ -246,8 +299,11 @@ export class SongLayout {
       const instance = this.instanceAt(selection.instance.track, selection.instance.row)
       return instance ? { ...selection, instance } : null
     }
+    if (selection.kind === 'songCell') return songCellPlace(this.song, selection.songRow, selection.track)
     return this.panelOf(selection.track, selection.table) ? selection : null
   }
+
+
 
   /** Rows of a panel's table face, trimmed or not (see trimTables). */
   tableFaceRows(panel: Panel): number {
@@ -267,22 +323,26 @@ export class SongLayout {
     return low
   }
 
-  /** Top y of a timeline row. */
-  rowY(row: number): number {
+  /** Top y of a timeline row drawn flat (unfolded): what the tracks, panels and links are built at. */
+  flatRowY(row: number): number {
     if (this.timeline.bands.length === 0) return -row * ROW_H
     const band = this.bandIndex(row)
     return this.bandTop[band] - (row - this.timeline.bands[band].row) * ROW_H
   }
 
-  /** Timeline row drawn at height y, null in a gap between song rows or outside the song. */
+  /** Top y of a timeline row now: folded with the song (see fold), else as drawn flat. */
+  rowY(row: number): number {
+    return this.timeline.bands.length === 0 ? this.flatRowY(row) : this.fold.rowY(row)
+  }
+
+  /** Bottom y of a timeline row now (a folded row is shorter). */
+  rowBottomY(row: number): number {
+    return this.timeline.bands.length === 0 ? this.flatRowY(row) - ROW_H : this.fold.rowBottomY(row)
+  }
+
+  /** Timeline row shown at height y, null in a gap between song rows, outside the song or folded away. */
   rowAtY(y: number): number | null {
-    const bands = this.timeline.bands
-    for (let band = 0; band < bands.length; band += 1) {
-      const top    = this.bandTop[band]
-      const bottom = top - bands[band].length * ROW_H
-      if (y <= top && y > bottom) return bands[band].row + Math.floor((top - y) / ROW_H)
-    }
-    return null
+    return this.fold.rowAtY(y)
   }
 
   /** The instance on `track` covering a timeline row. */
@@ -315,7 +375,7 @@ export class SongLayout {
     // Each panel waits level with its first use; stick() settles overlaps (columns, then down).
     const panels = [...panelsByTable.values()]
     for (const panel of panels) {
-      panel.naturalY    = this.rowY(panel.row)
+      panel.naturalY    = this.flatRowY(panel.row)
       panel.y           = panel.naturalY
       panel.shownY      = panel.naturalY
       panel.contentRows = tableContentRows(this.model.tables[panel.table])

@@ -78,6 +78,7 @@ const HELP_HTML         = `
     <dt>0 1 2 3</dt><dd>all · front · turn · side</dd>
     <dt>E · F</dt><dd>unfold (or fold) every track · focus selection</dd>
     <dt>I</dt><dd>turn the selected instrument panel over: its table or its instrument (parameters and modulators). It turns by itself while the M8 shows that instrument</dd>
+    <dt>G</dt><dd>fold the song like an accordion: each song row to one line, then each phrase to one line, then back. It folds by itself while the M8 is in selection mode (Shift+Option) on the Song view (song rows) or the Chain view (that chain's phrases), so the block shows how many it spans</dd>
     <dt>X</dt><dd>dramatic angles: each cut to front, turn or side takes a skewed angle</dd>
     <dt>S</dt><dd>screensaver: full screen, the menus go, and the camera cuts and moves by itself in time with the song (any key, click or mouse move ends it)</dd>
     <dt>T</dt><dd>played notes: transposed phrases show the notes they play instead of the notes written</dd>

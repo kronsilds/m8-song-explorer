@@ -510,3 +510,35 @@ describe('note instrument links', () => {
     expect(rows[1].col).toBe(rows[0].col)
   })
 })
+
+describe('song rows past the end of the song', () => {
+  test('follow on from the last row as blank rows do; in a new song from the top', () => {
+    const layout = new SongLayout(buildSongContext(demoSong()))
+    const bands  = layout.timeline.bands
+    const last   = bands.length - 1
+    // One past the end sits where a blank song row would: below the last band and a band gap.
+    const pitch  = layout.songRowY(last + 2) - layout.songRowY(last + 3)
+    expect(layout.songRowY(last + 1)).toBeCloseTo(layout.bandTop[last] - bands[last].length * ROW_H - pitch + ROW_H)
+    expect(layout.songRowY(last)).toBeCloseTo(layout.bandTop[last])
+    const empty = new SongLayout(buildSongContext(emptyModel('device')))
+    expect(empty.songRowY(0)).toBe(0)
+    expect(empty.songRowY(1)).toBeCloseTo(-pitch)
+  })
+
+  test('are drawn down to the row asked for, and the view may scroll down to them', () => {
+    const layout = new SongLayout(buildSongContext(emptyModel('device')))
+    const bottom = layout.bottomY
+    expect(layout.emptyRows).toBeNull()
+    expect(layout.showEmptyRowsTo(0x20)).toBe(true)
+    expect(layout.showEmptyRowsTo(0x20)).toBe(false)
+    expect(layout.emptyRows).toEqual({
+      from: 0,
+      to  : 0x20
+    })
+    expect(layout.bottomY).toBeLessThan(Math.min(bottom, layout.songRowY(0x20)))
+    // Back up, none: the rows of the song are drawn anyway.
+    expect(layout.showEmptyRowsTo(-1)).toBe(true)
+    expect(layout.emptyRows).toBeNull()
+    expect(layout.bottomY).toBe(bottom)
+  })
+})

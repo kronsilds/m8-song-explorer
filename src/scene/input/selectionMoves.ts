@@ -40,6 +40,8 @@ export function movedSelection(
   showsFace: (panel: Panel) => boolean,
 ): Selection | null {
   let selection = from
+  // The arrows move between cells with content; an empty song cell has no neighbours drawn.
+  if (selection.kind === 'songCell') return null
   if (selection.kind === 'chain') selection = {
     kind    : 'step',
     instance: selection.instance,

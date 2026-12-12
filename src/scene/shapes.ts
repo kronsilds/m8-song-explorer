@@ -97,6 +97,18 @@ export function lineSegments(points: number[], color: string, opacity: number): 
   return lines
 }
 
+/** Opacity from which a background hides what stands behind it. */
+const OCCLUDES_FROM = 0.6
+
+/**
+ * Sets a background's opacity. Opaque enough, it writes depth, so the text and panels of tracks
+ * behind it (drawn after it, all being transparent) do not show through; faded, it lets them through.
+ */
+export function fadeOccluder(material: { opacity: number; depthWrite: boolean }, opacity: number): void {
+  material.opacity    = opacity
+  material.depthWrite = opacity >= OCCLUDES_FROM
+}
+
 /** 0 below `from`, 1 above `to`, eased in between. */
 export function smoothstep(from: number, to: number, x: number): number {
   const t = MathUtils.clamp((x - from) / (to - from), 0, 1)

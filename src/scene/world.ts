@@ -16,6 +16,7 @@ import {
   LineBasicMaterial,
   LineSegments,
   MathUtils,
+  type Object3D,
   PerspectiveCamera,
   Scene,
   WebGLRenderer,
@@ -41,14 +42,18 @@ import { StickyHeaders } from './camera/stickyHeaders'
 import { ViewFocus } from './camera/viewFocus'
 import { ViewProbe } from './camera/viewProbe'
 import type { SceneContent } from './content'
+import type { FoldMode } from './fold'
 import { type SceneButton, ScenePicker } from './input/picker'
 import { bindPointerControls, type PointerTarget } from './input/pointerControls'
 import { firstStepNear, movedSelection } from './input/selectionMoves'
 import { BAND_GAP, DEFAULT_PANEL_COLS, HEADER_H, MAX_PANEL_COLS, type Panel, ROW_H, SongLayout, SPINE_X, TITLE_SCALE, type TrackLayout } from './layout'
+import { EmptySongRows } from './markers/emptySongRows'
 import { Highlights } from './markers/highlights'
 import { PlaybackMarks } from './markers/playbackMarks'
 import { smoothstep } from './shapes'
 import { RichText, type TextBlock, TextPool } from './text'
+import { TrackDrawOrder } from './track/drawOrder'
+import { FoldGroups } from './track/foldedParts'
 import { PanelFaces } from './track/panelFaces'
 import { TrackPlacement } from './track/placement'
 import type { FoldSection } from './track/trackHeader'
@@ -119,6 +124,8 @@ export class World implements PointerTarget {
   private readonly focus        = new ViewFocus()
   private readonly probe        : ViewProbe
   private readonly placement    : TrackPlacement
+  /** Tracks draw far to near; the rows seen on any of them get their text. */
+  private readonly drawOrder    = new TrackDrawOrder()
   private readonly sticky       : StickyHeaders
   private readonly highlights   : Highlights
   private readonly marks        : PlaybackMarks
@@ -142,6 +149,15 @@ export class World implements PointerTarget {
   /** Columns each track's wall may have, as its header button set them (see SongLayout). */
   private readonly panelColumns : number[] = []
   private bandRules             : LineSegments | null = null
+  /** The fold the M8's selection mode asks for (see setFold), and the one chosen by hand (key G). */
+  private deviceFold            : ReadonlyMap<number, FoldMode> = new Map()
+  private handFold              : FoldMode | null = null
+  /** The spine's song row numbers drawn flat in fold segments (see SongFold). */
+  private spineParts            = new FoldGroups(this.spine)
+  /** Song rows past the end of the song and empty song cells, while a place is on one. */
+  private readonly emptyRows    = new EmptySongRows((row) => this.spineAt(row), () => this.palette)
+  /** The song's text blocks, without the empty song rows' (see emptyRows). */
+  private songBlocks            : TextBlock[] = []
   /** The M8 screen, while the M8 shows a view the song has no place for (see setDeviceScreen). */
   private board                 : DeviceBoard | null = null
   private dirty                 = true
@@ -181,8 +197,9 @@ export class World implements PointerTarget {
     this.hand                            = new HandCamera(rig, this.probe, this.placement, focus, this.navigator)
     this.shots                           = new ShotPlayer(rig, this.navigator, this.hand)
     this.scene.add(this.root, this.spine)
-    this.scene.fog    = new Fog(0x000000, 100, 400)
-    this.pool.onReady = () => this.invalidate()
+    this.scene.fog     = new Fog(0x000000, 100, 400)
+    this.pool.onReady  = () => this.invalidate()
+    this.pool.extentOf = (block) => this.blockExtent(block)
     this.applyPalette()
     new ResizeObserver(() => this.resize()).observe(container)
     this.resize()
@@ -245,6 +262,7 @@ export class World implements PointerTarget {
       }
     }
     this.rebuild()
+    this.applyFoldGoal()
     if (!keepView || !hadLayout) this.view('overview', true)
     // Keep the selection when its place still exists.
     if (this.focus.selection) this.select(layout.resolve(this.focus.selection), { silent: true })
@@ -287,6 +305,7 @@ export class World implements PointerTarget {
       view.dispose()
       this.root.remove(view.group)
     }
+    this.emptyRows.clear()
     this.spine.clear()
     if (this.bandRules) this.scene.remove(this.bandRules)
     this.content.trackViews = []
@@ -304,6 +323,7 @@ export class World implements PointerTarget {
       blocks.push(...view.blocks)
     }
     blocks.push(...this.buildSpine(layout))
+    this.songBlocks = blocks
     this.pool.setBlocks(blocks)
     this.setBounds(layout)
     this.highlights.removeLinks()
@@ -365,14 +385,18 @@ export class World implements PointerTarget {
       replaced.push(old)
       return view
     })
+    this.emptyRows.clear()
     this.spine.clear()
     if (this.bandRules) {
       this.scene.remove(this.bandRules)
       this.bandRules.geometry.dispose()
     }
-    const blocks            = [...this.content.trackViews.flatMap((view) => view.blocks), ...this.buildSpine(layout)]
+    const blocks    = [...this.content.trackViews.flatMap((view) => view.blocks), ...this.buildSpine(layout)]
+    this.songBlocks = blocks
     this.pool.setBlocks(blocks, true)
     this.setBounds(layout)
+    // Kept track views and the new spine take the fold the new layout adopted.
+    if (layout.fold.active) this.applyFold(layout)
     // The places marked are the same places in the new layout.
     const resolve                = (selection: Selection) => layout.resolve(selection)
     this.focus.followedSelection = this.focus.followedSelection && resolve(this.focus.followedSelection)
@@ -421,20 +445,22 @@ export class World implements PointerTarget {
    * title. The rules are one unit long: updateWalls stretches them to the end of the last track.
    */
   private buildSpine(layout: SongLayout): TextBlock[] {
-    const blocks: TextBlock[] = []
-    const rules : number[] = []
+    const blocks    : TextBlock[] = []
+    const rules     : number[] = []
+    this.spineParts = new FoldGroups(this.spine)
     layout.timeline.bands.forEach((band, b) => {
       const top   = layout.bandTop[b]
       const empty = band.chains.every((chain) => chain == null)
       blocks.push({
-        key   : `s:${band.songRow}`,
-        parent: this.spine,
-        x     : SPINE_X,
-        y     : top,
-        height: ROW_H,
-        layer : 'static',
-        track : -1,
-        build : () => new RichText().add(hex2(band.songRow), empty ? this.palette.empty : this.palette.label)
+        key    : `s:${band.songRow}`,
+        parent : this.spineParts.at(layout.fold, band.row),
+        foldRow: band.row,
+        x      : SPINE_X,
+        y      : top,
+        height : ROW_H,
+        layer  : 'static',
+        track  : -1,
+        build  : () => new RichText().add(hex2(band.songRow), empty ? this.palette.empty : this.palette.label)
       })
       const ruleY = top + BAND_GAP / 2
       rules.push(0, ruleY, -0.2, 1, ruleY, -0.2)
@@ -873,6 +899,14 @@ export class World implements PointerTarget {
   }
 
   private refreshMarkers(): void {
+    const { layout, trackViews } = this.content
+    if (layout) {
+      const places = [...this.highlights.devicePlaces, ...(this.focus.selection ? [this.focus.selection] : [])]
+      if (this.emptyRows.update(layout, places, trackViews)) {
+        this.pool.setBlocks([...this.songBlocks, ...this.emptyRows.blocks], true)
+        this.setBounds(layout)
+      }
+    }
     this.highlights.refresh(this.focus.selection, this.palette)
     this.invalidate()
   }
@@ -1032,6 +1066,110 @@ export class World implements PointerTarget {
   }
 
   /** Eases the walls and places the tracks (see TrackPlacement.update); the rules between song rows follow. */
+  // ---------------------------------------------------------------------------
+  // Fold (see SongFold)
+
+  /**
+   * Folds the song like an accordion: each song row in `goal` (by song row number) to one line
+   * ('song') or one line per phrase ('chain'); the others unfold. It moves over a few frames.
+   */
+  setFold(goal: ReadonlyMap<number, FoldMode>): void {
+    this.deviceFold = goal
+    this.applyFoldGoal()
+  }
+
+  /** Key G: folds every song row to one line, then every phrase to one line, then unfolds. The M8's selection mode wins while it lasts. */
+  cycleHandFold(): void {
+    this.handFold = this.handFold == null ? 'song' : this.handFold === 'song' ? 'chain' : null
+    this.applyFoldGoal()
+  }
+
+  /** The fold the M8 asks for (selection mode), else the one chosen by hand. */
+  private applyFoldGoal(): void {
+    const layout = this.content.layout
+    if (!layout) return
+    const hand = this.handFold
+    const goal = this.deviceFold.size > 0 || !hand ? this.deviceFold : new Map(layout.timeline.bands.map((band) => [band.songRow, hand] as const))
+    layout.fold.setGoal(goal)
+    this.invalidate()
+  }
+
+  /**
+   * Moves the fold a frame on, keeping the place followed or selected where it is on screen (the
+   * rest folds around it); true while it moves.
+   */
+  private stepFold(dt: number): boolean {
+    const layout = this.content.layout
+    if (!layout?.fold.active) return false
+    const anchor = this.foldAnchor(layout)
+    const before = anchor?.()
+    if (!layout.fold.step(dt)) return false
+    if (anchor && before != null) {
+      const dy                  = anchor() - before
+      this.rig.goal.target.y    += dy
+      this.rig.current.target.y += dy
+    }
+    this.applyFold(layout)
+    return true
+  }
+
+  /** The height that should stay on screen while the song folds: the place followed or selected, else the middle of the view. */
+  private foldAnchor(layout: SongLayout): (() => number) | null {
+    const place = this.focus.followedSelection ?? this.focus.selection
+    switch (place?.kind) {
+      case 'songCell':
+        return () => layout.songRowY(place.songRow)
+      case 'chain':
+        return () => layout.rowY(place.instance.row)
+      case 'step':
+        return () => layout.rowY(place.instance.row + place.step)
+      default: {
+        const row = layout.rowAtY(this.rig.current.target.y)
+        return row == null ? null : () => layout.rowY(row)
+      }
+    }
+  }
+
+  /** Moves everything drawn flat to where the fold puts it, and the marks with it. */
+  private applyFold(layout: SongLayout): void {
+    for (const view of this.content.trackViews) view.applyFold()
+    this.spineParts.apply(layout.fold)
+    const rules = this.bandRules?.geometry.getAttribute('position')
+    if (rules) {
+      layout.timeline.bands.forEach((_, b) => {
+        const y = layout.songRowY(b) + BAND_GAP / 2
+        rules.setY(b * 2, y)
+        rules.setY(b * 2 + 1, y)
+      })
+      rules.needsUpdate = true
+    }
+    this.highlights.refresh(this.focus.selection, this.palette)
+  }
+
+  /** How much a block shows for the fold: its segment's share. */
+  private foldAlpha(block: TextBlock): number {
+    const layout = this.content.layout
+    if (block.foldRow == null || !layout) return 1
+    return layout.fold.frames[layout.fold.segmentOfRow(block.foldRow)].alpha
+  }
+
+  /** Where a block is now (see TextPool.extentOf): drawn flat in its segment, moved by the fold. */
+  private blockExtent(block: TextBlock): [number, number] {
+    const layout = this.content.layout
+    if (block.foldRow == null || !layout) return [block.y, block.y - block.height]
+    const index = layout.fold.segmentOfRow(block.foldRow)
+    const frame = layout.fold.frames[index]
+    const pitch = Math.cos(frame.angle)
+    const top   = frame.y - (layout.fold.segments[index].flatTop - block.y) * pitch
+    return [top, top - block.height * pitch]
+  }
+
+  /** The group of the spine a song row's number is drawn in (see emptyRows). */
+  private spineAt(row: number): Object3D {
+    const layout = this.content.layout
+    return layout ? this.spineParts.at(layout.fold, row) : this.spine
+  }
+
   private updateWalls(dt: number): boolean {
     const walls = this.placement.update(dt, this.rig.current.yaw)
     let busy    = walls.busy
@@ -1062,6 +1200,7 @@ export class World implements PointerTarget {
     const textOn   = pxPerRow > MIN_TEXT_PX_PER_ROW
     if (this.updateStickyParts(dt, textOn)) busy = true
     if (this.updateWalls(dt)) busy = true
+    if (this.stepFold(dt)) busy = true
     const playing = this.updatePlayheads(dt)
     if (this.board) {
       if (this.board.update(dt)) busy = true
@@ -1082,10 +1221,15 @@ export class World implements PointerTarget {
 
     const views       = this.content.trackViews
     const reach       = half * (1.25 + Math.abs(Math.sin(camera.pitch)) * 2)
-    const textChanged = this.pool.update(camera.target.y + reach, camera.target.y - reach, camera.target.y, (block) => {
+    // Rows seen on any track (turned, a track further back shows rows far below the target), at least those around the target.
+    const seen        = this.drawOrder.update(this.camera, views, (track) => this.placement.shownWallLength(track) ?? views[track].track.wallLen, fog.far)
+    const textTop     = Math.max(camera.target.y + reach, seen?.[0] ?? Number.NEGATIVE_INFINITY)
+    const textBottom  = Math.min(camera.target.y - reach, seen?.[1] ?? Number.POSITIVE_INFINITY)
+    const textChanged = this.pool.update(textTop, textBottom, camera.target.y, (block) => {
       if (!textOn && block.layer !== 'static') return 0
-      if (block.layer === 'wall') return views[block.track]?.sideAlpha ?? 0
-      return block.track < 0 ? 1 : (views[block.track]?.frontAlpha ?? 1)
+      const folded = this.foldAlpha(block)
+      if (block.layer === 'wall') return (views[block.track]?.sideAlpha ?? 0) * folded
+      return (block.track < 0 ? 1 : (views[block.track]?.frontAlpha ?? 1)) * folded
     })
 
     const pulsing     = this.highlights.pulse(now)

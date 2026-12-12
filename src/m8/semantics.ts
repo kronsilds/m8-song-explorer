@@ -37,15 +37,16 @@ import {
   ticText,
   walkTable
 } from '../model/music/tableWalk'
-import { chainScreen, FIRST_CONTENT_ROW, phraseScreen, SCREEN_HEIGHT, SCREEN_WIDTH, storedScreen, TITLE_ROW, tableScreen } from '../model/screens'
+import { chainScreen, FIRST_CONTENT_ROW, phraseScreen, SCREEN_HEIGHT, SCREEN_WIDTH, songScreen, storedScreen, TITLE_ROW, tableScreen } from '../model/screens'
 import type { Selection } from '../model/selection'
-import { emptyTable, type FxCell, type SongModel, type Table } from '../model/song'
+import { emptyTable, type FxCell, lastSongRow, type SongModel, type Table } from '../model/song'
 import { effectiveInstrumentAt, type SongContext } from '../model/songContext'
 import type { PhraseInstance } from '../model/timeline'
 import { selectionParts } from './selectionCopy'
 
 type StepSelection = Extract<Selection, { kind: 'step' }>
 type ChainSelection = Extract<Selection, { kind: 'chain' }>
+type SongCellSelection = Extract<Selection, { kind: 'songCell' }>
 type TableSelection = Extract<Selection, { kind: 'table' }>
 type InstrumentSelection = Extract<Selection, { kind: 'instrument' }>
 type InstParamSelection = Extract<Selection, { kind: 'instParam' }>
@@ -58,12 +59,34 @@ export function describeSelection(song: SongContext, selection: Selection): Cell
       return new PhraseCellDescriber(model, selection, song.scales, repeatLanes(song).get(selection.instance.key)).describe(effectiveInstrumentAt(song, selection.instance.key, selection.step))
     case 'chain':
       return new PhraseCellDescriber(model, selection, song.scales, undefined).describe(null)
+    case 'songCell':
+      return describeSongCell(model, selection)
     case 'table':
       return describeTableCell(model, selection, song)
     case 'instrument':
       return describeInstrumentPanel(model, selection)
     case 'instParam':
       return describeInstrumentCell(model, selection)
+  }
+}
+
+/**
+ * A Song view cell no phrase plays from: empty, or a chain with no phrases yet. The SDK reads it
+ * on the Song view page (16 rows) it is on.
+ */
+function describeSongCell(model: SongModel, selection: SongCellSelection): CellDescription {
+  const { songRow, track, chain } = selection
+  const firstRow                  = songRow - (songRow % 16)
+  const last                      = lastSongRow(model)
+  const facts                     : Fact[] = []
+  if (chain != null) facts.push(['Chain', `${hex2(chain)}: no phrases yet`])
+  if (last < 0) facts.push(['Song', 'empty: no chain in any track'])
+  else if (songRow > last) facts.push(['Song', `ends at row ${hex2(last)}`])
+  return {
+    path : [`Song row ${hex2(songRow)}`, `Track ${track + 1}`],
+    title: chain != null ? `Chain ${hex2(chain)}` : 'Empty song cell',
+    parts: sdkParts('song', 'SONG', songScreen(model, firstRow), COLUMN_X.song.track(track), songRow - firstRow, 2),
+    facts
   }
 }
 

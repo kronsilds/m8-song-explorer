@@ -191,7 +191,7 @@ export class Highlights {
   /** The links of a selection: a step's own, a phrase's (its chain labels) all of them, a panel's all of its panel's. */
   private selectionLinks(selection: Selection): Link[] {
     const layout = this.content.layout
-    if (!layout) return []
+    if (!layout || selection.kind === 'songCell') return []
     if (selection.kind !== 'step' && selection.kind !== 'chain') {
       return layout.tracks[selection.track]?.links.filter((link) => link.panel.table === selection.table) ?? []
     }
@@ -207,8 +207,8 @@ export class Highlights {
 
   /**
    * Tells the sticky layout which panels matter now: the selected one and the one under the M8
-   * cursor are pinned (whole on screen, their table down to the row pointed at), the ones the
-   * selected step links to are kept open.
+   * cursor are pinned (whole on screen, their table down to the row pointed at, or to the last row
+   * of the M8's selection block), the ones the selected step links to are kept open.
    */
   private markPanels(selection: Selection | null): void {
     const layout = this.content.layout
@@ -221,11 +221,17 @@ export class Highlights {
       }
     }
     for (const place of [...this.places, ...(selection ? [selection] : [])]) {
-      if (place.kind === 'step' || place.kind === 'chain') continue
+      if (place.kind === 'step' || place.kind === 'chain' || place.kind === 'songCell') continue
       const panel = layout.panelOf(place.track, place.table)
       if (!panel) continue
       panel.pinned = true
       if (place.kind === 'table') panel.selectedRow = Math.max(panel.selectedRow ?? 0, place.row)
+    }
+    // A trimmed table grows down to its block's last row, as it does to the cursor's.
+    for (const cell of this.block) {
+      if (cell.kind !== 'table') continue
+      const panel = layout.panelOf(cell.track, cell.table)
+      if (panel) panel.selectedRow = Math.max(panel.selectedRow ?? 0, cell.row)
     }
     if (selection?.kind === 'step') for (const link of this.selectionLinks(selection)) link.panel.linked = true
   }
@@ -238,6 +244,8 @@ function blockKey(cell: Selection): string {
       return `step:${cell.instance.key}`
     case 'chain':
       return cell.view === 'song' ? `song:${cell.instance.track}` : `chain:${cell.instance.track}:${cell.instance.songRow}`
+    case 'songCell':
+      return `song:${cell.track}`
     case 'table':
       return `table:${cell.track}:${cell.table}`
     default:

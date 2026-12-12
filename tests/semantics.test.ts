@@ -1,6 +1,7 @@
-import { expect, test } from 'bun:test'
+import { describe, expect, test } from 'bun:test'
 import { describeSelection } from '../src/m8/semantics'
 import { demoSong } from '../src/model/demo'
+import { emptyModel } from '../src/model/song'
 import { buildSongContext } from '../src/model/songContext'
 import { buildTimeline } from '../src/model/timeline'
 
@@ -103,3 +104,36 @@ test('an unused table says that the song never triggers it', () => {
   expect(description.facts).toContainEqual(['Playback triggered by', 'Not triggered anywhere in this song.'])
 })
 
+
+describe('an empty song cell', () => {
+  test('is read on the Song view: a chain with no phrases yet, or past the end of the song', () => {
+    const fresh     = emptyModel('device')
+    fresh.song[3]   = [null, null, 0, null, null, null, null, null]
+    fresh.chains[0] = {
+      id  : 0,
+      rows: Array.from({ length: 16 }, () => ({
+        phrase   : null,
+        transpose: 0
+      }))
+    }
+    const song      = buildSongContext(fresh)
+    const typed     = describeSelection(song, {
+      kind   : 'songCell',
+      songRow: 3,
+      track  : 2,
+      chain  : 0
+    })
+    expect(typed.title).toBe('Chain 00')
+    expect(typed.parts.map((part) => part.text)).toContain('Track 3: 00')
+    expect(typed.facts).toContainEqual(['Chain', '00: no phrases yet'])
+    const past      = describeSelection(song, {
+      kind   : 'songCell',
+      songRow: 0x14,
+      track  : 7,
+      chain  : null
+    })
+    expect(past.title).toBe('Empty song cell')
+    expect(past.path).toEqual(['Song row 14', 'Track 8'])
+    expect(past.facts).toContainEqual(['Song', 'ends at row 03'])
+  })
+})
