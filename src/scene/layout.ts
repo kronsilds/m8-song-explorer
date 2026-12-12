@@ -335,6 +335,16 @@ export class SongLayout {
     return this.timeline.bands.length === 0 ? this.flatRowY(row) : this.fold.rowY(row)
   }
 
+  /** Top y of the line a timeline row is shown on: its own, or folded away the line standing for it (see SongFold.shownRowY). */
+  shownRowY(row: number): number {
+    return this.timeline.bands.length === 0 ? this.flatRowY(row) : this.fold.shownRowY(row)
+  }
+
+  /** How much of a timeline row shows: 1 unfolded, 0 folded away. */
+  rowAlpha(row: number): number {
+    return this.timeline.bands.length === 0 ? 1 : this.fold.rowAlpha(row)
+  }
+
   /** Bottom y of a timeline row now (a folded row is shorter). */
   rowBottomY(row: number): number {
     return this.timeline.bands.length === 0 ? this.flatRowY(row) - ROW_H : this.fold.rowBottomY(row)

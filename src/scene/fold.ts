@@ -207,6 +207,24 @@ export class SongFold {
     return this.frames[this.segmentOfRow(row)].alpha
   }
 
+  /**
+   * Top of the line a row is shown on: its own while it faces the viewer; folded away, the last
+   * row of the nearest segment before it that shows whole (the song row's line, or its phrase's),
+   * eased between the two while the fold moves.
+   */
+  shownRowY(row: number): number {
+    const index = this.segmentOfRow(row)
+    const alpha = this.frames[index].alpha
+    const own   = this.rowY(row)
+    if (alpha >= 1) return own
+    let shown = index - 1
+    while (shown >= 0 && this.frames[shown].alpha < 1) shown -= 1
+    if (shown < 0) return own
+    const segment = this.segments[shown]
+    const line    = this.rowY(segment.firstRow + segment.rows - 1)
+    return line + (own - line) * alpha
+  }
+
   /** Top of a song row now (its first line); past the end of the song, an empty row of the tail. */
   songRowY(songRow: number): number {
     if (songRow < this.bands.length) return this.frames[this.firstSegment[songRow]].y

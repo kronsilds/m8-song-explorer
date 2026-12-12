@@ -58,10 +58,15 @@ export class PlayheadView {
   /** A note left to chance, flashed once the M8's track panel shows it played. */
   private readonly waiting : ({ row: number; startedAt: number } | null)[] = Array(TRACKS).fill(null)
 
-  /** Top y of the playhead `phase` of the way from a row to the next (across a song row gap too). */
+  /**
+   * Top y of the playhead `phase` of the way from a row to the next (across a song row gap too).
+   * Folded away, a row is shown on the line standing for it (its song row's or its phrase's), and
+   * the playhead stays there until the next line's row comes: it jumps, rather than gliding
+   * through rows that are not shown.
+   */
   static rowY(layout: SongLayout, row: number, phase: number): number {
-    const from = layout.rowY(row)
-    return from + (layout.rowY(row + 1) - from) * phase
+    const from = layout.shownRowY(row)
+    return from + (layout.shownRowY(row + 1) - from) * phase * layout.rowAlpha(row)
   }
 
   /** Where track `track`'s playhead is drawn now, in timeline rows; null when it is not playing. */

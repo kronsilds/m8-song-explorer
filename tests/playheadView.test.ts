@@ -9,6 +9,8 @@ import type { TrackView } from '../src/scene/track/trackView'
 /** Rows hang down from y 0, one ROW_H each; no notes to flash. */
 const layout  = {
   rowY      : (row: number) => -row * ROW_H,
+  shownRowY : (row: number) => -row * ROW_H,
+  rowAlpha  : () => 1,
   instanceAt: () => null
 } as unknown as SongLayout
 const palette = { device: '#4af' } as Palette
