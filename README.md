@@ -85,3 +85,7 @@ it open.
 | [Device notes](docs/device-notes.md) | What has been checked on a real M8, and what is still taken from the manual |
 | [Debug log](docs/debug-log.md) | The JSON saved from `?` and the analyzer that reads it |
 | [Development](docs/development.md) | Code layout, tests, lint and format |
+
+## License
+
+MIT, see [LICENSE](LICENSE). Original code by kronsilds.
